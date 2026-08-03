@@ -1,0 +1,22 @@
+# KaFurnace English language file
+
+inventory:
+  title: "&8Personal Virtual Furnace"
+
+command:
+  player-only: "&cThis command can only be used by a player."
+
+plugin:
+  enabled: "KaFurnace DEMO enabled with {count} furnace recipes indexed"
+  offline-processing-ignored: "The first DEMO always pauses offline processing; ignored offline-processing: true"
+  dependency-check: "Checking the SQLite JDBC runtime dependency..."
+
+renderer:
+  unsupported: "This server cannot render all virtual furnace progress properties; items and processing still work"
+
+config-update:
+  detected: "Detected config v{old}; updating to v{new}..."
+  backup-success: "Backed up the old config as {file}"
+  backup-failed: "Could not back up the old config; automatic update was aborted: {error}"
+  update-success: "Updated the config from v{old} to v{new}"
+  update-failed: "Could not update the config; continuing with the original file: {error}"

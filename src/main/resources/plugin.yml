@@ -1,0 +1,21 @@
+name: KaFurnace
+version: '${version}'
+main: org.katacr.kafurnace.KaFurnacePlugin
+api-version: '1.16'
+description: 基于原版熔炉界面的个人虚拟后台熔炉 DEMO
+authors: [katacr]
+
+commands:
+  kafurnace:
+    description: 打开个人虚拟熔炉
+    usage: /kafurnace
+    aliases: [kf]
+    permission: kafurnace.use
+
+permissions:
+  kafurnace.use:
+    description: 允许使用个人虚拟熔炉
+    default: true
+  kafurnace.admin:
+    description: 允许使用 KaFurnace 管理功能
+    default: op

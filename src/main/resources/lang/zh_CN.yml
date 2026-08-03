@@ -1,0 +1,22 @@
+# KaFurnace 简体中文语言文件
+
+inventory:
+  title: "&8个人虚拟熔炉"
+
+command:
+  player-only: "&c该命令只能由玩家执行。"
+
+plugin:
+  enabled: "KaFurnace DEMO 已启用，已索引 {count} 个熔炉配方"
+  offline-processing-ignored: "第一版 DEMO 固定使用离线暂停，已忽略 offline-processing: true"
+  dependency-check: "正在检查 SQLite JDBC 运行时依赖……"
+
+renderer:
+  unsupported: "当前服务端未完整支持虚拟熔炉进度属性，物品与后台熔炼仍可正常工作"
+
+config-update:
+  detected: "检测到旧版配置 v{old}，正在更新到 v{new}……"
+  backup-success: "旧配置已备份为 {file}"
+  backup-failed: "备份旧配置失败，已中止自动更新: {error}"
+  update-success: "配置文件已从 v{old} 更新到 v{new}"
+  update-failed: "更新配置文件失败，继续使用原文件: {error}"
