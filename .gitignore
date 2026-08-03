@@ -1,5 +1,62 @@
+# Gradle caches and generated output
 .gradle/
-build/
+**/build/
+out/
+*.class
+
+# Packaged artifacts
+*.jar
+*.war
+*.zip
+*.tar.gz
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local Minecraft test servers
 run/
-*.iml
+runs/
+logs/
+crash-reports/
+world/
+world_nether/
+world_the_end/
+eula.txt
+server.properties
+bukkit.yml
+spigot.yml
+paper*.yml
+
+# Runtime databases and logs
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.log
+hs_err_pid*
+replay_pid*
+
+# IDE and editor files
 .idea/
+.idea_modules/
+.vscode/
+*.iml
+*.ipr
+*.iws
+*.swp
+*.swo
+*~
+
+# OS metadata
+.DS_Store
+.AppleDouble
+._*
+Thumbs.db
+[Dd]esktop.ini
+.directory
+
+# Local secrets and agent workspace files
+.env
+.env.*
+!.env.example
+/.qwen/
+/AGENTS.md
+/md/

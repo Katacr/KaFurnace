@@ -9,11 +9,23 @@ public final class FurnaceEngine {
     private final FurnaceRecipeResolver recipes;
     private final FurnaceFuelRegistry fuels;
     private final int maxSettlementsPerAdvance;
+    private final FurnaceUpgradeEffects upgradeEffects;
 
     /** 创建使用指定配方、燃料规则和单次结算上限的熔炉引擎。 */
     public FurnaceEngine(FurnaceRecipeResolver recipes, FurnaceFuelRegistry fuels, int maxSettlementsPerAdvance) {
+        this(recipes, fuels, maxSettlementsPerAdvance, FurnaceUpgradeEffects.NONE);
+    }
+
+    /** 创建额外应用可热重载升级倍率的绝对时间引擎。 */
+    public FurnaceEngine(
+            FurnaceRecipeResolver recipes,
+            FurnaceFuelRegistry fuels,
+            int maxSettlementsPerAdvance,
+            FurnaceUpgradeEffects upgradeEffects
+    ) {
         this.recipes = Objects.requireNonNull(recipes, "recipes");
         this.fuels = Objects.requireNonNull(fuels, "fuels");
+        this.upgradeEffects = Objects.requireNonNull(upgradeEffects, "upgradeEffects");
         if (maxSettlementsPerAdvance <= 0) {
             throw new IllegalArgumentException("maxSettlementsPerAdvance must be positive");
         }
@@ -25,7 +37,7 @@ public final class FurnaceEngine {
         Objects.requireNonNull(furnace, "furnace");
         synchronized (furnace) {
             long revisionBefore = furnace.revision;
-            if (!ownerOnline) {
+            if (!ownerOnline && !furnace.upgrades.offlineSmeltingEnabled()) {
                 if (furnace.state != FurnaceState.PAUSED_OFFLINE) {
                     advanceActive(furnace, now);
                     furnace.state = FurnaceState.PAUSED_OFFLINE;
@@ -49,6 +61,11 @@ public final class FurnaceEngine {
     public boolean rebaseAsOffline(VirtualFurnace furnace, long now) {
         Objects.requireNonNull(furnace, "furnace");
         synchronized (furnace) {
+            if (furnace.upgrades.offlineSmeltingEnabled()) {
+                long revisionBefore = furnace.revision;
+                advanceActive(furnace, now);
+                return furnace.revision != revisionBefore;
+            }
             if (furnace.state == FurnaceState.PAUSED_OFFLINE && furnace.lastAdvancedAt == now) {
                 return false;
             }
@@ -62,8 +79,7 @@ public final class FurnaceEngine {
     /** 消耗给定绝对时间前尚未处理的运行区间。 */
     private void advanceActive(VirtualFurnace furnace, long now) {
         if (now < furnace.lastAdvancedAt) {
-            furnace.lastAdvancedAt = now;
-            furnace.markChanged(now);
+            // 墙上时钟回拨或跨线程调用乱序时保持单调基线，避免下一次重复计算时间。
             return;
         }
 
@@ -73,42 +89,26 @@ public final class FurnaceEngine {
         int settlements = 0;
 
         while (elapsed > 0L) {
-            Optional<FurnaceRecipeSpec> resolved = resolveRecipe(furnace);
+            Optional<ResolvedInput> resolved = resolveInputRecipe(furnace);
             if (resolved.isEmpty()) {
                 changed |= resetInvalidCook(furnace);
-                long burned = Math.min(elapsed, furnace.burnRemainingMillis);
-                furnace.burnRemainingMillis -= burned;
-                changed |= burned > 0L;
+                changed |= burnWithoutCooking(furnace, elapsed);
                 elapsed = 0L;
                 break;
             }
-
-            FurnaceRecipeSpec recipe = resolved.get();
-            if (!canAccept(furnace.output, recipe.result())) {
-                long burned = Math.min(elapsed, furnace.burnRemainingMillis);
-                furnace.burnRemainingMillis -= burned;
-                changed |= burned > 0L;
+            ResolvedInput selected = resolved.get();
+            FurnaceRecipeSpec recipe = selected.recipe();
+            changed |= prepareVisibleInput(furnace, selected);
+            if (!canAccept(furnace, recipe.result())) {
+                changed |= burnWithoutCooking(furnace, elapsed);
                 furnace.state = FurnaceState.BLOCKED_OUTPUT;
                 elapsed = 0L;
                 break;
             }
-
-            if (!recipe.key().equals(furnace.recipeKey)) {
-                furnace.recipeKey = recipe.key();
-                furnace.cookProgressMillis = 0L;
-                furnace.cookDurationMillis = recipe.cookDurationMillis();
-                changed = true;
-            }
-
-            if (furnace.burnRemainingMillis <= 0L) {
-                Optional<FuelSpec> fuel = fuels.resolve(furnace.fuel);
-                if (fuel.isEmpty()) {
-                    furnace.state = FurnaceState.IDLE;
-                    elapsed = 0L;
-                    break;
-                }
-                consumeFuel(furnace, fuel.get());
-                changed = true;
+            if (!ensureBurning(furnace)) {
+                furnace.state = FurnaceState.IDLE;
+                elapsed = 0L;
+                break;
             }
 
             long cookRemaining = furnace.cookDurationMillis - furnace.cookProgressMillis;
@@ -122,13 +122,24 @@ public final class FurnaceEngine {
             changed = true;
 
             if (furnace.cookProgressMillis >= furnace.cookDurationMillis) {
-                settle(furnace, recipe);
+                settleVisibleInput(furnace);
                 settlements++;
+            }
+
+            if (settlements >= maxSettlementsPerAdvance && elapsed > 0L) {
+                furnace.lastAdvancedAt = now - elapsed;
+                break;
+            }
+        }
+
+        Optional<ResolvedInput> next = resolveInputRecipe(furnace);
+        if (next.isPresent()) {
+            changed |= prepareVisibleInput(furnace, next.get());
+        } else {
+            changed |= resetInvalidCook(furnace);
+            if (settlements > 0 && furnace.completedBatchCycle < furnace.cycle) {
+                furnace.completedBatchCycle = furnace.cycle;
                 changed = true;
-                if (settlements >= maxSettlementsPerAdvance && elapsed > 0L) {
-                    furnace.lastAdvancedAt = now - elapsed;
-                    break;
-                }
             }
         }
 
@@ -142,15 +153,53 @@ public final class FurnaceEngine {
         }
     }
 
-    /** 根据当前原料查找仍然有效的熔炉配方。 */
-    private Optional<FurnaceRecipeSpec> resolveRecipe(VirtualFurnace furnace) {
-        if (FurnaceItems.isEmpty(furnace.input)) {
-            return Optional.empty();
+    /** 根据当前可见输入槽查找熔炉配方。 */
+    private Optional<ResolvedInput> resolveInputRecipe(VirtualFurnace furnace) {
+        int activeSlots = furnace.upgrades.inputSlotLevel();
+        if (furnace.recipeKey != null && furnace.processingInputSlot < activeSlots) {
+            ItemStack selected = furnace.inputAt(furnace.processingInputSlot);
+            Optional<FurnaceRecipeSpec> pinned = FurnaceItems.isEmpty(selected)
+                    ? Optional.empty()
+                    : recipes.resolve(furnace.type, selected);
+            if (pinned.isPresent() && pinned.get().key().equals(furnace.recipeKey)) {
+                return Optional.of(new ResolvedInput(furnace.processingInputSlot, pinned.get()));
+            }
         }
-        return recipes.resolve(furnace.input);
+        for (int slot = 0; slot < activeSlots; slot++) {
+            ItemStack input = furnace.inputAt(slot);
+            if (FurnaceItems.isEmpty(input)) {
+                continue;
+            }
+            Optional<FurnaceRecipeSpec> recipe = recipes.resolve(furnace.type, input);
+            if (recipe.isPresent()) {
+                return Optional.of(new ResolvedInput(slot, recipe.get()));
+            }
+        }
+        return Optional.empty();
     }
 
-    /** 在原料为空或不再匹配配方时清除加工进度。 */
+    /** 为当前可见原料准备稳定配方元数据，但不会提前扣除原料。 */
+    private boolean prepareVisibleInput(VirtualFurnace furnace, ResolvedInput selected) {
+        FurnaceRecipeSpec recipe = selected.recipe();
+        if (recipe.key().equals(furnace.recipeKey)
+                && furnace.processingInputSlot == selected.slotIndex()
+                && furnace.cookDurationMillis > 0L
+                && !FurnaceItems.isEmpty(furnace.processingResult)
+                && furnace.processingResult.isSimilar(recipe.result())
+                && Double.compare(furnace.processingExperiencePerItem, recipe.experiencePerItem()) == 0) {
+            return false;
+        }
+        furnace.processingResult = recipe.result();
+        furnace.processingInputSlot = selected.slotIndex();
+        furnace.recipeKey = recipe.key();
+        furnace.cookProgressMillis = 0L;
+        double speed = upgradeEffects.smeltingSpeedMultiplier(furnace.upgrades.smeltingSpeedLevel());
+        furnace.cookDurationMillis = scaledDuration(recipe.cookDurationMillis(), 1.0D / speed);
+        furnace.processingExperiencePerItem = recipe.experiencePerItem();
+        return true;
+    }
+
+    /** 在没有有效输入时清除加工进度。 */
     private boolean resetInvalidCook(VirtualFurnace furnace) {
         if (furnace.recipeKey == null && furnace.cookProgressMillis == 0L && furnace.cookDurationMillis == 0L) {
             return false;
@@ -159,42 +208,82 @@ public final class FurnaceEngine {
         return true;
     }
 
-    /** 消耗一个燃料物品并记录本轮燃烧时长及容器返还物。 */
-    private void consumeFuel(VirtualFurnace furnace, FuelSpec fuelSpec) {
-        ItemStack remainder = fuelSpec.remainder();
-        ItemStack remainingFuel = FurnaceItems.subtract(furnace.fuel, 1);
-        furnace.fuel = FurnaceItems.isEmpty(remainingFuel) && !FurnaceItems.isEmpty(remainder)
-                ? remainder
-                : remainingFuel;
-        furnace.burnRemainingMillis = fuelSpec.burnDurationMillis();
-        furnace.currentFuelDurationMillis = fuelSpec.burnDurationMillis();
+    /** 燃料已经点燃但当前无法加工时，仍按真实经过时间减少剩余燃烧时间。 */
+    private boolean burnWithoutCooking(VirtualFurnace furnace, long elapsed) {
+        long burned = Math.min(elapsed, furnace.burnRemainingMillis);
+        furnace.burnRemainingMillis -= burned;
+        return burned > 0L;
     }
 
-    /** 幂等结算一次加工周期的原料、产物和待提取经验。 */
-    private void settle(VirtualFurnace furnace, FurnaceRecipeSpec recipe) {
+    /** 确保存在可用燃烧时间；需要时从燃料槽点燃一个燃料物品。 */
+    private boolean ensureBurning(VirtualFurnace furnace) {
+        if (furnace.burnRemainingMillis > 0L) {
+            return true;
+        }
+        for (int slot = 0; slot < furnace.upgrades.fuelSlotLevel(); slot++) {
+            Optional<FuelSpec> fuel = fuels.resolve(furnace.fuelAt(slot));
+            if (fuel.isPresent()) {
+                consumeFuel(furnace, slot, fuel.get());
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 消耗一个燃料物品并记录本轮燃烧时长及容器返还物。 */
+    private void consumeFuel(VirtualFurnace furnace, int slotIndex, FuelSpec fuelSpec) {
+        ItemStack remainder = fuelSpec.remainder();
+        ItemStack remainingFuel = FurnaceItems.subtract(furnace.fuelAt(slotIndex), 1);
+        ItemStack nextFuel = FurnaceItems.isEmpty(remainingFuel) && !FurnaceItems.isEmpty(remainder)
+                ? remainder
+                : remainingFuel;
+        furnace.setFuel(slotIndex, nextFuel);
+        double multiplier = upgradeEffects.fuelDurationMultiplier(furnace.upgrades.fuelEfficiencyLevel());
+        long duration = scaledDuration(fuelSpec.burnDurationMillis(), multiplier);
+        furnace.burnRemainingMillis = duration;
+        furnace.currentFuelDurationMillis = duration;
+    }
+
+    /** 在本轮完成时原子扣除一个可见原料并结算产物与经验。 */
+    private void settleVisibleInput(VirtualFurnace furnace) {
         long targetCycle = furnace.cycle + 1L;
         if (furnace.settledCycle >= targetCycle) {
             furnace.resetCook();
             return;
         }
 
-        furnace.input = FurnaceItems.subtract(furnace.input, 1);
-        ItemStack result = recipe.result();
-        if (FurnaceItems.isEmpty(furnace.output)) {
-            furnace.output = result;
-        } else {
-            furnace.output.setAmount(furnace.output.getAmount() + result.getAmount());
-        }
-        furnace.outputExperience += recipe.experiencePerItem() * result.getAmount();
+        furnace.setInput(
+                furnace.processingInputSlot,
+                FurnaceItems.subtract(furnace.inputAt(furnace.processingInputSlot), 1)
+        );
+        addResult(furnace);
         furnace.cycle = targetCycle;
         furnace.settledCycle = targetCycle;
         furnace.resetCook();
     }
 
+    /** 把当前稳定配方产物和经验追加到结果槽。 */
+    private void addResult(VirtualFurnace furnace) {
+        ItemStack result = furnace.processingResult.clone();
+        int outputSlot = acceptingOutputSlot(furnace, result);
+        ItemStack current = furnace.outputAt(outputSlot);
+        if (FurnaceItems.isEmpty(current)) {
+            furnace.setOutput(outputSlot, result);
+        } else {
+            current.setAmount(current.getAmount() + result.getAmount());
+            furnace.setOutput(outputSlot, current);
+        }
+        furnace.setOutputExperience(
+                outputSlot,
+                furnace.outputExperienceAt(outputSlot)
+                        + furnace.processingExperiencePerItem * result.getAmount()
+        );
+    }
+
     /** 根据资源、燃烧和输出空间计算对外状态。 */
     private FurnaceState calculateState(VirtualFurnace furnace) {
-        Optional<FurnaceRecipeSpec> recipe = resolveRecipe(furnace);
-        if (recipe.isPresent() && !canAccept(furnace.output, recipe.get().result())) {
+        Optional<ResolvedInput> recipe = resolveInputRecipe(furnace);
+        if (recipe.isPresent() && !canAccept(furnace, recipe.get().recipe().result())) {
             return FurnaceState.BLOCKED_OUTPUT;
         }
         if (furnace.burnRemainingMillis > 0L) {
@@ -204,11 +293,39 @@ public final class FurnaceEngine {
     }
 
     /** 判断结果槽是否能完整接收一次配方产物。 */
-    private boolean canAccept(ItemStack currentOutput, ItemStack result) {
-        if (FurnaceItems.isEmpty(currentOutput)) {
-            return result.getAmount() <= result.getMaxStackSize();
+    private boolean canAccept(VirtualFurnace furnace, ItemStack result) {
+        return acceptingOutputSlot(furnace, result) >= 0;
+    }
+
+    /** 返回能完整接收一次配方产物的已解锁输出槽，找不到时返回负一。 */
+    private int acceptingOutputSlot(VirtualFurnace furnace, ItemStack result) {
+        int emptySlot = -1;
+        for (int slot = 0; slot < furnace.upgrades.outputSlotLevel(); slot++) {
+            ItemStack current = furnace.outputAt(slot);
+            if (FurnaceItems.isEmpty(current)) {
+                if (emptySlot < 0) {
+                    emptySlot = slot;
+                }
+                continue;
+            }
+            if (current.isSimilar(result)
+                    && current.getAmount() + result.getAmount() <= current.getMaxStackSize()) {
+                return slot;
+            }
         }
-        return currentOutput.isSimilar(result)
-                && currentOutput.getAmount() + result.getAmount() <= currentOutput.getMaxStackSize();
+        return result.getAmount() <= result.getMaxStackSize() ? emptySlot : -1;
+    }
+
+    /** 按倍率缩放时长并对溢出饱和，结果至少为一毫秒。 */
+    private long scaledDuration(long baseDuration, double multiplier) {
+        double scaled = baseDuration * multiplier;
+        if (!Double.isFinite(scaled) || scaled >= Long.MAX_VALUE) {
+            return Long.MAX_VALUE;
+        }
+        return Math.max(1L, Math.round(scaled));
+    }
+
+    /** 保存本轮选中的逻辑原料槽和对应稳定配方。 */
+    private record ResolvedInput(int slotIndex, FurnaceRecipeSpec recipe) {
     }
 }

@@ -1,5 +1,7 @@
 package org.katacr.kafurnace.inventory;
 
+import java.util.Set;
+import java.util.UUID;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -14,30 +16,44 @@ import org.katacr.kafurnace.service.FurnaceService;
 /** 将 Bukkit 库存和玩家生命周期事件转发给虚拟熔炉服务。 */
 public final class FurnaceListener implements Listener {
     private final FurnaceInventoryController inventories;
+    private final FurnaceNavigationController navigation;
     private final FurnaceService furnaces;
+    private final Set<UUID> onlineOwners;
 
     /** 创建负责 GUI 事务、上线恢复和离线暂停的事件监听器。 */
-    public FurnaceListener(FurnaceInventoryController inventories, FurnaceService furnaces) {
+    public FurnaceListener(
+            FurnaceInventoryController inventories,
+            FurnaceNavigationController navigation,
+            FurnaceService furnaces,
+            Set<UUID> onlineOwners
+    ) {
         this.inventories = inventories;
+        this.navigation = navigation;
         this.furnaces = furnaces;
+        this.onlineOwners = onlineOwners;
     }
 
-    /** 在其他插件处理前接管 KaFurnace 顶部库存的点击事务。 */
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    /** 在普通监听器之后接管 KaFurnace 自己的视图，包括此前已取消的点击。 */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
     public void onInventoryClick(InventoryClickEvent event) {
-        inventories.handleClick(event);
+        if (!navigation.handleClick(event)) {
+            inventories.handleClick(event);
+        }
     }
 
-    /** 阻止拖拽操作绕过虚拟顶部槽位的显式事务。 */
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    /** 阻止已取消或未取消的拖拽操作绕过虚拟顶部槽位事务。 */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
     public void onInventoryDrag(InventoryDragEvent event) {
-        inventories.handleDrag(event);
+        if (!navigation.handleDrag(event)) {
+            inventories.handleDrag(event);
+        }
     }
 
-    /** 在原版熔炉视图关闭时清理该玩家的会话引用。 */
+    /** 在箱子熔炉视图关闭时清理该玩家的会话引用。 */
     @EventHandler
     public void onInventoryClose(InventoryCloseEvent event) {
         if (event.getPlayer() instanceof Player player) {
+            navigation.handleClose(event);
             inventories.handleClose(player, event.getInventory());
         }
     }
@@ -45,12 +61,14 @@ public final class FurnaceListener implements Listener {
     /** 玩家退出时先结算到当前绝对时间，再进入离线暂停状态。 */
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
+        onlineOwners.remove(event.getPlayer().getUniqueId());
         furnaces.pause(event.getPlayer().getUniqueId(), System.currentTimeMillis());
     }
 
-    /** 玩家上线时重设时间基线，避免把离线时间计入 DEMO 熔炼。 */
+    /** 玩家上线时重设时间基线，避免把离线时间计入当前熔炼。 */
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
+        onlineOwners.add(event.getPlayer().getUniqueId());
         furnaces.resume(event.getPlayer().getUniqueId(), System.currentTimeMillis());
     }
 }

@@ -1,0 +1,169 @@
+# 升级配置版本。调整配置结构时由插件开发者递增，请勿手动修改。
+config-version: 1
+
+# 购买第 N 座熔炉的价格。第一座熔炉由插件免费创建，因此只配置第 2 到第 10 座。
+furnace_purchase:
+  prices:
+    2:
+      provider: "vault"
+      price: 1000.0
+    3:
+      provider: "vault"
+      price: 5000.0
+    4:
+      provider: "vault"
+      price: 10000.0
+    5:
+      provider: "vault"
+      price: 30000.0
+    6:
+      provider: "playerpoints"
+      price: 100
+    7:
+      provider: "playerpoints"
+      price: 500
+    8:
+      provider: "playerpoints"
+      price: 1000
+    9:
+      provider: "playerpoints"
+      price: 3000
+    10:
+      provider: "playerpoints"
+      price: 5000
+
+# 每次切换到目标熔炉类型时收取的价格。切换到当前类型不会收费。
+type_switch:
+  furnace:
+    provider: "vault"
+    price: 1000.0
+  blast_furnace:
+    provider: "vault"
+    price: 1500.0
+  smoker:
+    provider: "vault"
+    price: 2000.0
+
+# 每座熔炉独立购买且只需解锁一次的永久能力。
+unlocks:
+  # 允许该熔炉在所有者离线时继续熔炼。
+  offline_smelting:
+    provider: "playerpoints"
+    price: 500
+
+  # 玩家在线且背包有空间时，自动把产物送入背包。
+  auto_output_delivery:
+    provider: "playerpoints"
+    price: 500
+
+  # 该熔炉的全部原料完成时发送一次通知。
+  completion_notification:
+    provider: "vault"
+    price: 1000.0
+
+# 每座熔炉独立保存的等级。1 级是免费默认状态，因此只配置可购买的目标等级 2 到 6。
+upgrades:
+  # 原料槽等级；目标等级同时表示解锁的原料槽数量。
+  input_slot:
+    levels:
+      2:
+        provider: "vault"
+        price: 1500.0
+      3:
+        provider: "vault"
+        price: 2000.0
+      4:
+        provider: "vault"
+        price: 3000.0
+      5:
+        provider: "playerpoints"
+        price: 100
+      6:
+        provider: "playerpoints"
+        price: 500
+
+  # 燃料槽等级；目标等级同时表示解锁的燃料槽数量。
+  fuel_slot:
+    levels:
+      2:
+        provider: "vault"
+        price: 1500.0
+      3:
+        provider: "vault"
+        price: 2000.0
+      4:
+        provider: "vault"
+        price: 3000.0
+      5:
+        provider: "playerpoints"
+        price: 100
+      6:
+        provider: "playerpoints"
+        price: 500
+
+  # 产物槽等级；目标等级同时表示解锁的产物槽数量。
+  output_slot:
+    levels:
+      2:
+        provider: "vault"
+        price: 1500.0
+      3:
+        provider: "vault"
+        price: 2000.0
+      4:
+        provider: "vault"
+        price: 3000.0
+      5:
+        provider: "playerpoints"
+        price: 100
+      6:
+        provider: "playerpoints"
+        price: 500
+
+  # 燃料效率等级；实际燃烧时长 = 基础燃烧时长 * burn_duration_multiplier。
+  fuel_efficiency:
+    levels:
+      2:
+        burn_duration_multiplier: 1.2
+        provider: "vault"
+        price: 1500.0
+      3:
+        burn_duration_multiplier: 1.4
+        provider: "vault"
+        price: 2000.0
+      4:
+        burn_duration_multiplier: 1.6
+        provider: "vault"
+        price: 3000.0
+      5:
+        burn_duration_multiplier: 1.8
+        provider: "playerpoints"
+        price: 100
+      6:
+        burn_duration_multiplier: 2.0
+        provider: "playerpoints"
+        price: 500
+
+  # 熔炼速度等级；实际熔炼时长 = 基础熔炼时长 / speed_multiplier。
+  smelting_speed:
+    levels:
+      2:
+        speed_multiplier: 1.2
+        provider: "vault"
+        price: 1500.0
+      3:
+        speed_multiplier: 1.4
+        provider: "vault"
+        price: 2000.0
+      4:
+        speed_multiplier: 1.6
+        provider: "vault"
+        price: 3000.0
+      5:
+        speed_multiplier: 1.8
+        provider: "playerpoints"
+        price: 100
+      6:
+        speed_multiplier: 2.0
+        provider: "playerpoints"
+        price: 500

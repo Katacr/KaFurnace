@@ -1,54 +1,200 @@
 # KaFurnace
 
-KaFurnace 第一版 DEMO 使用原版熔炉界面，实现完全虚拟的个人熔炉。
+KaFurnace V1.0.0 是一个使用箱子 GUI 的个人虚拟熔炉插件。原料、燃料和产物完全保存在插件的虚拟状态与 SQLite 或 MySQL 数据库中，不绑定世界方块库存。
 
-## 当前范围
+## V1.0.0 范围
 
-- `/kafurnace` 或 `/kf` 打开个人熔炉；
-- 支持普通左右键和 Shift 点击放入、取出原料与燃料；
-- 结果槽只能取出，并按取出比例结算经验；
-- 界面关闭后继续后台熔炼，进度按绝对毫秒时间计算，不按 Tick 累加；
-- 玩家离线时暂停，登录后恢复；
-- SQLite 保存虚拟槽位、加工、燃烧和经验状态；
-- `lang/zh_CN.yml` 与 `lang/en_US.yml` 支持全局语言配置，并自动补全新版本缺失键；
-- 不使用 NMS。
+- 每名玩家最多持有 10 座独立熔炉，第一座首次打开主菜单时免费创建；
+- 支持普通熔炉、高炉和烟熏炉，分别使用 Bukkit `FurnaceRecipe`、`BlastingRecipe` 和 `SmokingRecipe`；
+- 主菜单提供熔炉列表和按 `upgrades.yml` 收费的购买、类型切换、等级升级与永久解锁入口；
+- Vault 与 PlayerPoints 是软依赖，配置使用的经济提供者不可用时拒绝购买；数据库失败会恢复状态并尝试退款；
+- 支持五类 `1..6` 级属性：燃料效率、熔炼速度和三类最多 6 个虚拟槽位；
+- 支持每炉独立解锁离线熔炼、在线自动配送和一次性完成通知；
+- 箱子 GUI 没有原版配方书入口，避免客户端自动配方搬运绕过虚拟事务；
+- 打开中的状态默认每 5 Tick 刷新，但熔炼时间使用绝对毫秒计算，不依赖 Tick 准确性；
+- 未解锁离线熔炼时暂停；解锁后按绝对时间在离线期间继续推进；
+- 首版支持 SQLite 与 MySQL，并持久化多槽、升级效果、永久能力、经验和通知批次；
+- 支持 Spigot/Paper 1.16.5 编译基线，并通过专用调度适配器支持 Folia；
+- 可选支持 PlaceholderAPI，UI 可使用其他扩展变量，并对外提供各序号熔炉的只读变量；
+- 不使用 NMS 或 ProtocolLib。
 
-熔炼途中改变物品时：
+## 命令
 
-- 同签名原料只改变数量时保留加工进度；
-- 原料取空或更换为不同物品时重置加工进度；
-- 已经点燃的燃料已经被消耗，取走燃料槽余量不会取消当前燃烧时间；
-- 输出满或不兼容时停止产出且不消耗输入；
-- 每次 GUI 事务先按点击发生的绝对时间结算，再执行物品搬运。
+| 命令 | 权限 | 用途 |
+| --- | --- | --- |
+| `/kf` | `kafurnace.use` | 打开个人熔炉列表主菜单 |
+| `/kf help` | `kafurnace.use` | 显示按权限过滤的帮助 |
+| `/kf lang` | `kafurnace.use` | 查看当前全局消息语言 |
+| `/kf lang <zh_CN\|en_US>` | `kafurnace.admin` | 设置消息语言并重载 |
+| `/kf reload` | `kafurnace.admin` | 重载主配置、升级配置、语言、三份 UI 和调度周期 |
+| `/kf ui <zh_CN\|en_US>` | `kafurnace.admin` | 释放所选语言中缺失的 UI 菜单，不覆盖已有文件 |
+| `/kf admin furnace <玩家\|UUID> <1-10> get` | `kafurnace.admin.furnace.view` | 查看升级与解锁状态 |
+| `/kf admin furnace <玩家\|UUID> <1-10> <set\|reset> ...` | `kafurnace.admin.furnace.modify` | 强制设置或重置升级状态 |
 
-暂不支持拖拽到顶部槽位、数字键交换、双击收集、漏斗、高炉、烟熏炉、自定义配方和离线升级。
+`/kafurnace` 与 `/kf` 等价。`kafurnace.use` 默认对所有玩家开放，`kafurnace.admin` 默认仅 OP 拥有。
 
-## 运行
+## 首次 UI 初始化
 
-第一版通过内嵌并重定位的 Libby 在 `onLoad` 阶段检查 SQLite JDBC `3.42.0.0`。首次启动需要访问 Maven Central 或阿里云 Maven 镜像，依赖会复用服务端根目录的 `libraries` 文件夹，不会重复打包进插件 JAR。
+插件首次启动释放 `config.yml`、`upgrades.yml` 和双语语言文件，不创建 `plugins/KaFurnace/ui/`。
 
-运行后文件：
+管理员首次执行 `/kf` 时会看到中文与英文模板按钮。普通玩家在 UI 初始化前只会收到联系管理员的提示。管理员选择模板后，插件一次释放：
 
-- `plugins/KaFurnace/config.yml`：语言、引擎周期、检查点设置；配置版本升级时先备份旧文件，再保留新版仍存在的用户键；
-- `plugins/KaFurnace/lang/`：中英文消息，可修改已有值；
-- `plugins/KaFurnace/furnaces.db`：虚拟槽位和熔炼状态；
-- `libraries/org/xerial/sqlite-jdbc/`：共享 SQLite JDBC 运行库。
-
-## 构建
-
-构建目标固定为 JDK 17。正常联网构建：
-
-```bash
-JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew clean build
+```text
+plugins/KaFurnace/ui/main.yml
+plugins/KaFurnace/ui/furnace.yml
+plugins/KaFurnace/ui/upgrade.yml
 ```
 
-本机已有 Spigot API 缓存时可离线构建：
+安装过程遵循以下规则：
 
-```bash
-JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew clean build --offline \
-  -PspigotApiLocal=/absolute/path/to/spigot-api-1.16.5-R0.1-SNAPSHOT.jar
+- 写入前预检三份 JAR 内模板，资源不完整时不留下半套 UI；
+- 只复制缺失文件，任何已有文件都不会被覆盖；
+- 每份文件使用 `template-locale` 记录其模板语言；
+- 后续升级只补齐该模板语言中的缺失键，保留用户已有布局、文本、材质和额外节点；
+- UI 文本直接写在菜单 YAML 中，不引用 `lang` 键；
+- 无效用户布局不会被覆盖，运行时记录原因并回退到同语言内置模板。
+
+选择英文模板完成第一次初始化时，全局消息语言也会切换为 `en_US`。以后执行 `/kf lang` 只切换消息语言，不覆盖 UI 文本。
+
+## 主菜单与设备类型
+
+主菜单的 `f` 字符按布局顺序映射玩家的熔炉列表，最多显示 10 座。第一座免费创建；购买按钮按 `upgrades.yml` 中目标序号价格创建下一座普通熔炉，达到上限后拒绝创建。
+
+点击升级按钮后再选择一座熔炉，会打开完整升级菜单。设备类型包括：
+
+| 类型 | 配方来源 | 配方速度 |
+| --- | --- | --- |
+| 普通熔炉 | Bukkit `FurnaceRecipe` | 使用配方自身 `cookingTime` |
+| 高炉 | Bukkit `BlastingRecipe` | 使用配方自身 `cookingTime` |
+| 烟熏炉 | Bukkit `SmokingRecipe` | 使用配方自身 `cookingTime` |
+
+三种类型的配方索引互相隔离。每次切换按目标类型价格收费；选择当前类型不收费。切换前必须取空全部原料、燃料和产物，并等待当前燃烧时间归零。
+
+升级菜单同时提供 `input_slot`、`fuel_slot`、`output_slot`、`fuel_efficiency`、`smelting_speed` 五类逐级属性，以及 `offline_smelting`、`auto_output_delivery`、`completion_notification` 三类永久能力。速度和效率只作用于之后开始的轮次或之后点燃的燃料。
+
+## 熔炼与物品规则
+
+每次 GUI 事务先把指定熔炉结算到点击发生的绝对时间，再执行物品搬运。
+
+- 熔炼开始与进行期间，原料保留在可见输入槽；
+- 一轮完成时才原子扣除 1 件原料并写入产物与经验；
+- 中途取空原料会清除当前轮进度；
+- 更换为不同配方的原料会从零开始，同类原料只改变数量时保留进度；
+- 已点燃的燃料已经消耗，取走燃料槽余量不会取消当前燃烧时间；
+- 输出槽满或不兼容时停止产出，不扣除输入；
+- 结果槽只能取出，经验按实际提取数量分配；
+- 不支持的顶部拖拽、数字键交换、双击收集和丢弃键会被取消；
+- 每个详细熔炉视图每 Tick 对比最后渲染基线执行物品守恒检查，补偿其他插件绕过 KaFurnace 事务造成的直接改写，同时不把尚未刷新的正常熔炼消耗返还玩家。
+
+## UI Layout
+
+三份菜单均使用类似 KaLogin 的字符矩阵：`Layout` 包含 1 到 6 行，每行必须恰好 9 个字符。空格表示空槽，其他字符必须存在对应的 `button` 定义。
+
+详细熔炉菜单固定保留：
+
+| 字符 | 用途 | 数量 |
+| --- | --- | --- |
+| `i` | 原料位置 | `1..6`，活动数量等于原料槽等级 |
+| `f` | 燃料位置 | `1..6`，活动数量等于燃料槽等级 |
+| `o` | 输出位置 | `1..6`，活动数量等于产物槽等级且只能取出 |
+
+默认中文详细熔炉布局使用用户确认的视图：
+
+```yaml
+Layout:
+  - "##L#S#C##"
+  - "#iii#####"
+  - "#iii##oo#"
+  - "##B##Poo#"
+  - "#fff##oo#"
+  - "#fff#####"
 ```
 
-产物位于 `build/libs/KaFurnace-0.1.0-demo.jar`。
+标题、名称与 Lore 支持 `&` 颜色代码、PAPI `%变量%`、材质、数量、可选 `custom-model-data` 及内置变量。`dynamic: variables` 可用于需要周期刷新的自定义信息按钮。
 
-当前限制与上线前待验证项见 [DEMO_REMAINING_RISKS.md](DEMO_REMAINING_RISKS.md)。
+### 常用变量
+
+| 分组 | 变量 |
+| --- | --- |
+| 熔炉标识 | `{furnace_index}`、`{furnace_type}`、`{furnace_type_name}` |
+| 状态与统计 | `{state}`、`{state_id}`、`{completed}` |
+| 物品槽 | `{input_type}`、`{input_amount}`、`{fuel_type}`、`{fuel_amount}`、`{output_type}`、`{output_amount}` |
+| 熔炼比例与进度条 | `{cook_progress}`、`{cook_percent}`、`{cook_progress_bar}` |
+| 熔炼时间 | `{cook_elapsed_ms}`、`{cook_elapsed_seconds}`、`{cook_total_ms}`、`{cook_total_seconds}`、`{cook_remaining_ms}`、`{cook_remaining_seconds}` |
+| 熔炼时间别名 | `{cook_progress_seconds}`、`{smelt_progress_seconds}`、`{smelt_total_seconds}`、`{smelt_remaining_seconds}` |
+| 燃料比例与进度条 | `{burn_progress}`、`{burn_remaining_percent}`、`{burn_percent}`、`{burn_progress_bar}` |
+| 燃料时间 | `{burn_elapsed_ms}`、`{burn_elapsed_seconds}`、`{burn_total_ms}`、`{burn_total_seconds}`、`{burn_remaining_ms}`、`{burn_remaining_seconds}` |
+| 燃料时间别名 | `{burn_progress_seconds}`、`{fuel_elapsed_seconds}`、`{fuel_time_seconds}`、`{fuel_total_seconds}`、`{fuel_remaining_seconds}` |
+| 全部燃料估算 | `{fuel_all_remaining_ms}`、`{fuel_all_remaining_seconds}`、`{fuel_sufficient_for_all_input}` |
+| 全部原料估算 | `{cook_all_total_ms}`、`{cook_all_total_seconds}`、`{cook_all_remaining_ms}`、`{cook_all_remaining_seconds}`、`{estimated_all_seconds}`、`{estimated_remaining_seconds}`、`{cook_all_finish_epoch_ms}`、`{cook_all_finish_time}` |
+| 动态上下文 | `{percent}`，在熔炼与燃料按钮中分别表示对应百分比 |
+| 升级状态 | `{fuel_efficiency_level}`、`{smelting_speed_level}`、`{input_slot_level}`、`{fuel_slot_level}`、`{output_slot_level}`、`{offline_smelting_enabled}`、`{auto_output_delivery_enabled}`、`{completion_notification_enabled}` |
+
+`{cook_progress_bar}` 与 `{burn_progress_bar}` 都由固定 20 个 `|` 构成并自带颜色。熔炼条随完成比例增加，燃料条按当前燃料剩余比例减少。所有 `remaining_seconds` 及其剩余时间别名都向上取整为整数秒，避免倒计时未完成时提前显示 `0`。
+
+全部燃料时间等于当前已点燃燃料的剩余时间，加上燃料槽内每件未点燃燃料的实际可燃烧时间。`{fuel_sufficient_for_all_input}` 只在存在可估算的有效原料且上述燃料时间足以覆盖全部原料剩余熔炼时间时返回 `true`，其他情况返回 `false`。
+
+全部完成时间假设当前配方不变、燃料持续充足且输出不阻塞，只用于展示，不参与业务结算。
+
+### PlaceholderAPI
+
+安装 PlaceholderAPI 后，三份 UI 的标题、按钮名称和 Lore 都可使用任意 `%变量%`，KaFurnace 也会公开 `%kafurnace_<1..10>_<字段>%` 只读变量。完整变量表、返回规则和使用示例见独立的[中文 PlaceholderAPI 文档](docs/PlaceholderAPI.md)或 [English PlaceholderAPI documentation](docs-en/PlaceholderAPI.md)。
+
+## 配置与数据更新
+
+运行文件：
+
+```text
+plugins/KaFurnace/config.yml
+plugins/KaFurnace/upgrades.yml
+plugins/KaFurnace/lang/zh_CN.yml
+plugins/KaFurnace/lang/en_US.yml
+plugins/KaFurnace/ui/*.yml
+plugins/KaFurnace/furnaces.db  # SQLite 模式
+libraries/                     # 所选 JDBC 驱动
+```
+
+- `config-version` 首发为 `1`。未来版本升级时先创建带版本和时间戳的备份，再写入新版默认配置，并只恢复新版仍声明的用户键；
+- `upgrades.yml` 使用独立版本，只补缺失叶子键；重载时先完整校验价格、提供者和效果倍率再发布；
+- 中英文语言文件每次加载都会补齐缺失叶子键和配置节，不覆盖已有翻译；
+- UI 首发版本统一为 `1`，使用独立的 `ui-version` 和 `template-locale` 增量补键，不进入 `config.yml`；
+- `database.type` 支持 `sqlite` 和 `mysql`，数据库类型与连接参数变更后必须完整重启；
+- 切换数据库不会自动搬迁数据，首版发布前的旧测试表不提供兼容保证。
+
+玩家放入、取出、购买、切换类型、升级、解锁、自动配送、通知认领和守恒扣除属于关键事务：插件会等待 SQLite/MySQL 确认，失败时恢复操作前状态。收费操作在提交失败后尝试原路退款，退款也失败时写入 `SEVERE` 审计日志。普通后台快照按熔炉 ID 合并，`database.write_queue_capacity` 限制等待中的关键写任务数量；迟到的旧 revision 不会覆盖已经确认的新 revision。
+
+## Folia 调度模型
+
+插件在 Folia 上通过官方 API 工作：
+
+- 绝对时间引擎和检查点使用 `GlobalRegionScheduler`；
+- 每名玩家的菜单刷新、库存守恒和关闭操作使用该玩家的 `EntityScheduler`；
+- 详细视图保存最后渲染的槽位和 revision，守恒检查不会把全局引擎已推进但尚未刷新到 GUI 的差额视为玩家物品；
+- 在线状态使用线程安全 UUID 集合，不在全局任务中直接遍历或修改玩家库存；
+- 同一座虚拟熔炉的推进、物品变更和持久化快照提交在对象监视器内形成原子事务；
+- Spigot/Paper 使用同一调度门面回退到 Bukkit 主线程调度器。
+
+Folia 专用类只在检测到 `RegionizedServer` 后加载，因此 Spigot 1.16.5 不会解析 Folia API。`plugin.yml` 已声明 `folia-supported: true`。
+
+## 依赖与构建
+
+运行时通过已重定位的 Libby 按配置下载 SQLite JDBC `3.42.0.0` 或 MySQL Connector/J `8.4.0`，校验固定 SHA-256 后复用服务端根目录的 `libraries`。首次启动需要 Maven Central 或阿里云 Maven 镜像可用。PlaceholderAPI、Vault 与 PlayerPoints 都是可选运行时插件；使用相应价格提供者时 Vault 还需要 Economy 实现。第三方组件与许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+项目所有发布类使用 Java 16 字节码（major version 60）。Gradle 8.14.3 自身需要 JDK 17 或更高版本启动，但编译固定使用 `--release 16`：
+
+```bash
+cd /home/plugins/KaFurnace
+bash ./gradlew clean test shadowJar
+```
+
+产物：
+
+```text
+build/libs/KaFurnace-1.0.0.jar
+```
+
+Folia 服务端本身的 Java 版本要求由对应 Folia 版本决定；插件使用 Java 16 字节码不代表现代 Folia 可以使用 Java 16 启动。
+
+发布前仍需完成的真服回归与已知限制见 [V1_REMAINING_RISKS.md](md/V1_REMAINING_RISKS.md)。
+
+面向服务器管理员的完整文档见[中文文档](docs/README.md)和[English documentation](docs-en/README.md)。

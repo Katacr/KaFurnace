@@ -4,14 +4,31 @@ config-version: 1
 # 语言设置：zh_CN（简体中文）或 en_US（English）。
 language: "zh_CN"
 
-# 后台引擎检查间隔。实际熔炼时间使用墙上时钟计算，不依赖 Tick 数量。
+# 后台引擎和打开中界面的刷新间隔。实际熔炼时间使用墙上时钟计算，不依赖 Tick 数量。
 engine-interval-ticks: 5
 
-# SQLite 定时检查点间隔。
+# SQLite/MySQL 定时检查点间隔。
 checkpoint-seconds: 30
 
 # 单次推进最多结算的加工轮数，避免异常配置阻塞服务器线程。
 max-settlements-per-advance: 64
 
-# DEMO 默认离线暂停。后续升级系统可替换 OfflinePolicy。
-offline-processing: false
+# 数据库类型。支持 sqlite 或 mysql；修改数据库类型或连接参数后必须重启服务器。
+database:
+  # 普通快照会按熔炉合并；关键物品事务使用此有界串行队列等待数据库确认。
+  write_queue_capacity: 256
+  type: "sqlite"
+  sqlite:
+    # 文件位于 plugins/KaFurnace/ 目录内。
+    file_name: "furnaces.db"
+  mysql:
+    host: "localhost"
+    port: 3306
+    database: "kafurnace"
+    username: "kafurnace"
+    password: ""
+    # 生产环境默认校验证书和主机名。仅本机无 TLS 测试库可临时改为 sslMode=DISABLED。
+    params: "?sslMode=VERIFY_IDENTITY&serverTimezone=UTC&useUnicode=true&characterEncoding=UTF-8&connectTimeout=3000&socketTimeout=5000"
+
+# 时间格式
+time_format: "yyyy-MM-dd HH:mm:ss"

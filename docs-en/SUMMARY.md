@@ -1,0 +1,18 @@
+# Table of contents
+
+* [Home](README.md)
+  * [Getting Started](home/start.md)
+* [Features](features/README.md)
+  * [Using Furnaces](features/furnaces.md)
+  * [Upgrade System](features/upgrades.md)
+  * [UI Customization](features/ui.md)
+* [Configuration](config/README.md)
+  * [config.yml](config/config.md)
+  * [upgrades.yml](config/upgrades.md)
+* [Data](data/README.md)
+  * [SQLite and MySQL](data/storage.md)
+* [Commands and Permissions](perm/README.md)
+  * [Commands](perm/commands.md)
+  * [Permissions](perm/permissions.md)
+* [PlaceholderAPI](PlaceholderAPI.md)
+* [FAQ](faq.md)

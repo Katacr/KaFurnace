@@ -4,6 +4,9 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import org.bukkit.inventory.ItemStack;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import org.bukkit.util.io.BukkitObjectInputStream;
 import org.bukkit.util.io.BukkitObjectOutputStream;
 
@@ -32,6 +35,36 @@ final class ItemStackCodec {
         }
         try (BukkitObjectInputStream input = new BukkitObjectInputStream(new ByteArrayInputStream(bytes))) {
             return (ItemStack) input.readObject();
+        }
+    }
+
+    /** 将额外虚拟槽位列表按顺序序列化为单个数据库 BLOB。 */
+    static byte[] encodeList(List<ItemStack> items) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (BukkitObjectOutputStream output = new BukkitObjectOutputStream(bytes)) {
+            output.writeInt(items.size());
+            for (ItemStack item : items) {
+                output.writeObject(item);
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    /** 从数据库 BLOB 恢复有序额外槽位列表。 */
+    static List<ItemStack> decodeList(byte[] bytes) throws IOException, ClassNotFoundException {
+        if (bytes == null || bytes.length == 0) {
+            return List.of();
+        }
+        try (BukkitObjectInputStream input = new BukkitObjectInputStream(new ByteArrayInputStream(bytes))) {
+            int size = input.readInt();
+            if (size < 0 || size > 5) {
+                throw new IOException("invalid additional slot count: " + size);
+            }
+            List<ItemStack> items = new ArrayList<>(size);
+            for (int index = 0; index < size; index++) {
+                items.add((ItemStack) input.readObject());
+            }
+            return Collections.unmodifiableList(items);
         }
     }
 }

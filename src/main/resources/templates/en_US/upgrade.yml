@@ -1,0 +1,140 @@
+# KaFurnace English upgrade menu template.
+ui-version: 1
+template-locale: "en_US"
+
+Layout:
+  - "#########"
+  - "#n#b#s###"
+  - "#i#f#o###"
+  - "#e#v#####"
+  - "#l#a#c###"
+  - "####r####"
+
+title: "&8Upgrade Furnace #{furnace_index}"
+
+button:
+  "#":
+    display:
+      { material: GRAY_STAINED_GLASS_PANE, amount: 1, name: " ", lore: [] }
+  "n":
+    display:
+      material: FURNACE
+      amount: 1
+      name: "&eSwitch to Furnace"
+      lore:
+        [
+          "&7Processes furnace recipes",
+          "&7Current: &f{furnace_type_name}",
+          "&7Price: &f{type_furnace_price} {type_furnace_provider}",
+        ]
+  "b":
+    display:
+      material: BLAST_FURNACE
+      amount: 1
+      name: "&bSwitch to Blast Furnace"
+      lore:
+        [
+          "&7Only processes blasting recipes",
+          "&7Current: &f{furnace_type_name}",
+          "&7Price: &f{type_blast_furnace_price} {type_blast_furnace_provider}",
+        ]
+  "s":
+    display:
+      material: SMOKER
+      amount: 1
+      name: "&6Switch to Smoker"
+      lore:
+        [
+          "&7Only processes smoking recipes",
+          "&7Current: &f{furnace_type_name}",
+          "&7Price: &f{type_smoker_price} {type_smoker_provider}",
+        ]
+  "i":
+    display:
+      material: CHEST
+      amount: 1
+      name: "&bInput Slot Level"
+      lore:
+        [
+          "&7Current: &f{input_slot_level} &8-> &f{input_slot_next_level}",
+          "&7Price: &f{input_slot_price} {input_slot_provider}",
+          "&7Provider available: &f{input_slot_provider_available}",
+        ]
+  "f":
+    display:
+      material: BARREL
+      amount: 1
+      name: "&6Fuel Slot Level"
+      lore:
+        [
+          "&7Current: &f{fuel_slot_level} &8-> &f{fuel_slot_next_level}",
+          "&7Price: &f{fuel_slot_price} {fuel_slot_provider}",
+          "&7Provider available: &f{fuel_slot_provider_available}",
+        ]
+  "o":
+    display:
+      material: HOPPER
+      amount: 1
+      name: "&aOutput Slot Level"
+      lore:
+        [
+          "&7Current: &f{output_slot_level} &8-> &f{output_slot_next_level}",
+          "&7Price: &f{output_slot_price} {output_slot_provider}",
+          "&7Provider available: &f{output_slot_provider_available}",
+        ]
+  "e":
+    display:
+      material: BLAZE_POWDER
+      amount: 1
+      name: "&6Fuel Efficiency Level"
+      lore:
+        [
+          "&7Current: &f{fuel_efficiency_level} &8-> &f{fuel_efficiency_next_level}",
+          "&7Applies to newly ignited fuel",
+          "&7Price: &f{fuel_efficiency_price} {fuel_efficiency_provider}",
+        ]
+  "v":
+    display:
+      material: SUGAR
+      amount: 1
+      name: "&bSmelting Speed Level"
+      lore:
+        [
+          "&7Current: &f{smelting_speed_level} &8-> &f{smelting_speed_next_level}",
+          "&7Applies to newly started cycles",
+          "&7Price: &f{smelting_speed_price} {smelting_speed_provider}",
+        ]
+  "l":
+    display:
+      material: CLOCK
+      amount: 1
+      name: "&eOffline Smelting"
+      lore:
+        [
+          "&7Unlocked: &f{offline_smelting_enabled}",
+          "&7Price: &f{offline_smelting_price} {offline_smelting_provider}",
+        ]
+  "a":
+    display:
+      material: HOPPER_MINECART
+      amount: 1
+      name: "&aAutomatic Output Delivery"
+      lore:
+        [
+          "&7Unlocked: &f{auto_output_delivery_enabled}",
+          "&7Delivers while online when inventory has room",
+          "&7Price: &f{auto_output_delivery_price} {auto_output_delivery_provider}",
+        ]
+  "c":
+    display:
+      material: BELL
+      amount: 1
+      name: "&dCompletion Notification"
+      lore:
+        [
+          "&7Unlocked: &f{completion_notification_enabled}",
+          "&7Notifies once when all valid input completes",
+          "&7Price: &f{completion_notification_price} {completion_notification_provider}",
+        ]
+  "r":
+    display: { material: ARROW, amount: 1, name: "&cBack", lore: [] }

@@ -1,0 +1,94 @@
+# KaFurnace 中文熔炉界面模板。升级时保留已有布局和自定义值，并补齐缺失键。
+ui-version: 1
+template-locale: "zh_CN"
+
+Layout:
+  - "##L#S#C##"
+  - "#iii#####"
+  - "#iii##oo#"
+  - "##B##Poo#"
+  - "#fff##oo#"
+  - "#fff#####"
+
+title: "&8{furnace_type_name} #{furnace_index}"
+
+button:
+  "#":
+    display:
+      material: GRAY_STAINED_GLASS_PANE
+      amount: 1
+      name: " "
+      lore: []
+  "i":
+    display:
+      material: LIGHT_BLUE_STAINED_GLASS_PANE
+      amount: 1
+      name: "&b未解锁原料槽"
+      lore:
+        - "&7提升熔炉等级后开放"
+  "f":
+    display:
+      material: ORANGE_STAINED_GLASS_PANE
+      amount: 1
+      name: "&6未解锁燃料槽"
+      lore:
+        - "&7提升熔炉等级后开放"
+  "o":
+    display:
+      material: LIME_STAINED_GLASS_PANE
+      amount: 1
+      name: "&a未解锁产物槽"
+      lore:
+        - "&7提升熔炉等级后开放"
+  "L":
+    dynamic: level
+    display:
+      material: FURNACE
+      amount: 1
+      name: "&6熔炉信息"
+      lore:
+        - "&7序号: &f#{furnace_index}"
+        - "&7类型: &f{furnace_type_name}"
+        - "&7燃料效率: &f{fuel_efficiency_level}  &7熔炼速度: &f{smelting_speed_level}"
+        - "&7原料/燃料/产物槽: &f{input_slot_level}/{fuel_slot_level}/{output_slot_level}"
+  "S":
+    dynamic: state
+    display:
+      material: GRAY_DYE
+      amount: 1
+      name: "&e运行状态"
+      lore:
+        - "&7当前: {state}"
+  "C":
+    dynamic: completed
+    display:
+      material: IRON_INGOT
+      amount: 1
+      name: "&a完成统计"
+      lore:
+        - "&7已熔炼: &f{completed}"
+  "P":
+    dynamic: cook
+    display:
+      material: CLOCK
+      amount: 1
+      name: "&b熔炼进度"
+      lore:
+        - "&7[{cook_progress_bar}&7] &f{cook_progress}% &7剩余 &f{cook_remaining_seconds} 秒"
+        - "&7全部预计剩余: &f{cook_all_remaining_seconds} 秒"
+        - "&7预计完成: &f{cook_all_finish_time}"
+  "B":
+    dynamic: burn
+    display:
+      material: BLAZE_POWDER
+      amount: 1
+      name: "&c燃料状态"
+      lore:
+        - "&7[{burn_progress_bar}&7] &f{burn_remaining_percent}% &7剩余 &f{burn_remaining_seconds} 秒"
+        - "&7全部燃料预计可燃烧: &f{fuel_all_remaining_seconds} 秒"
+
+state-materials:
+  idle: GRAY_DYE
+  running: LIME_DYE
+  paused_offline: YELLOW_DYE
+  blocked_output: RED_DYE

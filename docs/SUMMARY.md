@@ -1,0 +1,18 @@
+# 目录
+
+* [首页](README.md)
+  * [快速开始](home/start.md)
+* [功能](features/README.md)
+  * [熔炉使用说明](features/furnaces.md)
+  * [升级系统](features/upgrades.md)
+  * [界面自定义](features/ui.md)
+* [配置](config/README.md)
+  * [config.yml](config/config.md)
+  * [upgrades.yml](config/upgrades.md)
+* [数据](data/README.md)
+  * [SQLite 与 MySQL](data/storage.md)
+* [命令与权限](perm/README.md)
+  * [命令](perm/commands.md)
+  * [权限](perm/permissions.md)
+* [PlaceholderAPI](PlaceholderAPI.md)
+* [常见问题](faq.md)

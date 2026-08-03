@@ -2,13 +2,17 @@ name: KaFurnace
 version: '${version}'
 main: org.katacr.kafurnace.KaFurnacePlugin
 api-version: '1.16'
-description: 基于原版熔炉界面的个人虚拟后台熔炉 DEMO
+folia-supported: true
+description: 支持普通熔炉、高炉和烟熏炉的多熔炉后台系统
 authors: [katacr]
-
+softdepend:
+  - PlaceholderAPI
+  - Vault
+  - PlayerPoints
 commands:
   kafurnace:
-    description: 打开个人虚拟熔炉
-    usage: /kafurnace
+    description: 打开 KaFurnace 主菜单
+    usage: /kafurnace [help|reload|lang|ui|admin]
     aliases: [kf]
     permission: kafurnace.use
 
@@ -17,5 +21,14 @@ permissions:
     description: 允许使用个人虚拟熔炉
     default: true
   kafurnace.admin:
-    description: 允许使用 KaFurnace 管理功能
+    description: 允许初始化 UI、设置语言和重载 KaFurnace
+    default: op
+    children:
+      kafurnace.admin.furnace.view: true
+      kafurnace.admin.furnace.modify: true
+  kafurnace.admin.furnace.view:
+    description: 允许查看玩家虚拟熔炉的升级与解锁状态
+    default: op
+  kafurnace.admin.furnace.modify:
+    description: 允许强制设置或重置玩家虚拟熔炉升级状态
     default: op

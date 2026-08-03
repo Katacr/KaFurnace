@@ -1,0 +1,85 @@
+# KaFurnace English furnace template. Existing layouts and custom values are preserved during updates.
+ui-version: 1
+template-locale: "en_US"
+
+Layout:
+  - "##L#S#C##"
+  - "#iii#####"
+  - "#iii##oo#"
+  - "##B##Poo#"
+  - "#fff##oo#"
+  - "#fff#####"
+
+title: "&8{furnace_type_name} #{furnace_index}"
+
+button:
+  "#":
+    display: {material: GRAY_STAINED_GLASS_PANE, amount: 1, name: " ", lore: []}
+  "i":
+    display:
+      material: LIGHT_BLUE_STAINED_GLASS_PANE
+      amount: 1
+      name: "&bLocked Input Slot"
+      lore: ["&7Unlocks with furnace upgrades"]
+  "f":
+    display:
+      material: ORANGE_STAINED_GLASS_PANE
+      amount: 1
+      name: "&6Locked Fuel Slot"
+      lore: ["&7Unlocks with furnace upgrades"]
+  "o":
+    display:
+      material: LIME_STAINED_GLASS_PANE
+      amount: 1
+      name: "&aLocked Output Slot"
+      lore: ["&7Unlocks with furnace upgrades"]
+  "L":
+    dynamic: level
+    display:
+      material: FURNACE
+      amount: 1
+      name: "&6Furnace Information"
+      lore:
+        - "&7Number: &f#{furnace_index}"
+        - "&7Type: &f{furnace_type_name}"
+        - "&7Fuel efficiency: &f{fuel_efficiency_level}  &7Smelting speed: &f{smelting_speed_level}"
+        - "&7Input/fuel/output slots: &f{input_slot_level}/{fuel_slot_level}/{output_slot_level}"
+  "S":
+    dynamic: state
+    display:
+      material: GRAY_DYE
+      amount: 1
+      name: "&eStatus"
+      lore: ["&7Current: {state}"]
+  "C":
+    dynamic: completed
+    display:
+      material: IRON_INGOT
+      amount: 1
+      name: "&aCompleted"
+      lore: ["&7Smelted: &f{completed}"]
+  "P":
+    dynamic: cook
+    display:
+      material: CLOCK
+      amount: 1
+      name: "&bCooking Progress"
+      lore:
+        - "&7[{cook_progress_bar}&7] &f{cook_progress}% &7- &f{cook_remaining_seconds}s left"
+        - "&7All input remaining: &f{cook_all_remaining_seconds} seconds"
+        - "&7Estimated finish: &f{cook_all_finish_time}"
+  "B":
+    dynamic: burn
+    display:
+      material: BLAZE_POWDER
+      amount: 1
+      name: "&cFuel Status"
+      lore:
+        - "&7[{burn_progress_bar}&7] &f{burn_remaining_percent}% &7- &f{burn_remaining_seconds}s left"
+        - "&7All fuel burn time: &f{fuel_all_remaining_seconds}s"
+
+state-materials:
+  idle: GRAY_DYE
+  running: LIME_DYE
+  paused_offline: YELLOW_DYE
+  blocked_output: RED_DYE

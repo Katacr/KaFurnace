@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.io.StringReader;
+import java.util.List;
 import java.util.Map;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,54 @@ class ConfigUpdateServiceTest {
         assertEquals(10, newConfig.getInt("engine-interval-ticks"));
         assertEquals(30, newConfig.getInt("checkpoint-seconds"));
         assertFalse(newConfig.contains("removed-setting"));
+    }
+
+    /** 验证 UI 文件升级只补齐缺失键，不覆盖已有槽位和材质自定义值。 */
+    @Test
+    void uiUpdatePreservesExistingValuesAndAddsMissingKeys() {
+        YamlConfiguration defaults = load("""
+                Layout: ['#########', '#i#f#o###']
+                title: default
+                button:
+                  '#':
+                    display:
+                      material: GRAY_STAINED_GLASS_PANE
+                """);
+        YamlConfiguration user = load("""
+                Layout: ['i f o    ']
+                button:
+                  '#':
+                    display:
+                      material: BLACK_STAINED_GLASS_PANE
+                """);
+
+        int added = FurnaceUiConfigService.copyMissingValues(defaults, user);
+
+        assertEquals(1, added);
+        assertEquals(List.of("i f o    "), user.getStringList("Layout"));
+        assertEquals("default", user.getString("title"));
+        assertEquals("BLACK_STAINED_GLASS_PANE", user.getString("button.#.display.material"));
+    }
+
+    /** 验证未来 UI 版本只补缺失值并推进版本，不改写已有自定义布局。 */
+    @Test
+    void uiUpdateAddsMissingValuesAndAdvancesVersion() {
+        YamlConfiguration defaults = load("""
+                ui-version: 2
+                Layout: ['#i#f#o###']
+                title: default
+                """);
+        YamlConfiguration user = load("""
+                ui-version: 1
+                Layout: ['i f o    ']
+                """);
+
+        int changed = FurnaceUiConfigService.mergeDefaultValues(defaults, user);
+
+        assertEquals(2, changed);
+        assertEquals(2, user.getInt("ui-version"));
+        assertEquals(List.of("i f o    "), user.getStringList("Layout"));
+        assertEquals("default", user.getString("title"));
     }
 
     /** 从内联 YAML 创建测试配置。 */

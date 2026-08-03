@@ -1,0 +1,54 @@
+# KaFurnace English main menu template. Customize after installation at plugins/KaFurnace/ui/main.yml.
+ui-version: 1
+template-locale: "en_US"
+
+Layout:
+  - "#########"
+  - "##fffff##"
+  - "##fffff##"
+  - "#########"
+  - "##u###b##"
+  - "#########"
+
+title: "&8My Furnaces &7({owned}/{max})"
+
+button:
+  "#":
+    display: {material: GRAY_STAINED_GLASS_PANE, amount: 1, name: " ", lore: []}
+  "f":
+    display:
+      material: FURNACE
+      amount: 1
+      name: "&6Furnace #{furnace_index}"
+      lore:
+        - "&7Type: &f{furnace_type_name}"
+        - "&7Status: {state}"
+        - "&7Input: &f{input_amount}"
+        - "&7Fuel: &f{fuel_amount}"
+        - "&7Output: &f{output_amount}"
+        - ""
+        - "&eLeft-click to open"
+    empty-display:
+      material: LIGHT_GRAY_STAINED_GLASS_PANE
+      amount: 1
+      name: "&7Unpurchased Slot #{slot_index}"
+      lore:
+        - "&8Use the purchase button to add a furnace"
+  "u":
+    display:
+      material: ANVIL
+      amount: 1
+      name: "&aUpgrade Furnace"
+      lore:
+        - "&7Select one of your furnaces"
+        - "&7Choose furnace, blast furnace, or smoker"
+  "b":
+    display:
+      material: EMERALD
+      amount: 1
+      name: "&aPurchase Furnace"
+      lore:
+        - "&7Owned: &f{owned}/{max}"
+        - "&7Next: &f#{next_furnace_index}"
+        - "&7Price: &f{furnace_purchase_price} {furnace_purchase_provider}"
+        - "&7Provider available: &f{furnace_purchase_provider_available}"

@@ -10,15 +10,9 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.katacr.kafurnace.furnace.FurnaceData;
-import org.katacr.kafurnace.furnace.FurnaceState;
 
 /** 使用单写线程和 SQLite 原子 UPSERT 持久化虚拟熔炉完整快照。 */
 public final class SqliteFurnaceRepository implements FurnaceRepository {
@@ -27,10 +21,16 @@ public final class SqliteFurnaceRepository implements FurnaceRepository {
               furnace_id, owner_id, state, input_item, fuel_item, output_item,
               recipe_key, cook_progress_ms, cook_duration_ms, burn_remaining_ms,
               fuel_duration_ms, last_advanced_at, cycle, settled_cycle,
-              revision, updated_at, output_experience
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(owner_id) DO UPDATE SET
-              furnace_id=excluded.furnace_id,
+              revision, updated_at, output_experience, processing_result,
+              processing_experience, furnace_type, furnace_index,
+              fuel_efficiency_level, smelting_speed_level, input_slot_level, fuel_slot_level,
+              output_slot_level, offline_smelting_enabled, auto_output_delivery_enabled,
+              completion_notification_enabled, additional_input_items, additional_fuel_items,
+              additional_output_items, additional_output_experiences, processing_input_slot,
+              completed_batch_cycle, notified_batch_cycle
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(furnace_id) DO UPDATE SET
+              owner_id=excluded.owner_id,
               state=excluded.state,
               input_item=excluded.input_item,
               fuel_item=excluded.fuel_item,
@@ -45,28 +45,49 @@ public final class SqliteFurnaceRepository implements FurnaceRepository {
               settled_cycle=excluded.settled_cycle,
               revision=excluded.revision,
               updated_at=excluded.updated_at,
-              output_experience=excluded.output_experience
+              output_experience=excluded.output_experience,
+              processing_result=excluded.processing_result,
+              processing_experience=excluded.processing_experience,
+              furnace_type=excluded.furnace_type,
+              furnace_index=excluded.furnace_index,
+              fuel_efficiency_level=excluded.fuel_efficiency_level,
+              smelting_speed_level=excluded.smelting_speed_level,
+              input_slot_level=excluded.input_slot_level,
+              fuel_slot_level=excluded.fuel_slot_level,
+              output_slot_level=excluded.output_slot_level,
+              offline_smelting_enabled=excluded.offline_smelting_enabled,
+              auto_output_delivery_enabled=excluded.auto_output_delivery_enabled,
+              completion_notification_enabled=excluded.completion_notification_enabled,
+              additional_input_items=excluded.additional_input_items,
+              additional_fuel_items=excluded.additional_fuel_items,
+              additional_output_items=excluded.additional_output_items,
+              additional_output_experiences=excluded.additional_output_experiences,
+              processing_input_slot=excluded.processing_input_slot,
+              completed_batch_cycle=excluded.completed_batch_cycle,
+              notified_batch_cycle=excluded.notified_batch_cycle
             """;
 
     private final Logger logger;
-    private final ExecutorService writer;
+    private final SnapshotWriteQueue writer;
     private final Object databaseLock = new Object();
-    private final AtomicReference<Throwable> writeFailure = new AtomicReference<>();
     private Connection connection;
 
-    /** 打开数据库并创建第一版数据表。 */
+    /** 使用默认有界队列打开数据库并创建第一版数据表。 */
     public SqliteFurnaceRepository(Path databaseFile, Logger logger) {
+        this(databaseFile, logger, SnapshotWriteQueue.DEFAULT_CAPACITY);
+    }
+
+    /** 使用指定关键任务容量打开数据库并创建第一版数据表。 */
+    public SqliteFurnaceRepository(Path databaseFile, Logger logger, int writeQueueCapacity) {
         this.logger = logger;
-        this.writer = Executors.newSingleThreadExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "KaFurnace-SQLite");
-            thread.setDaemon(true);
-            return thread;
-        });
+        this.writer = new SnapshotWriteQueue("SQLite", writeQueueCapacity, logger, this::saveNow);
         try {
             Class.forName("org.sqlite.JDBC");
             this.connection = DriverManager.getConnection("jdbc:sqlite:" + databaseFile.toAbsolutePath());
             initializeSchema();
         } catch (ClassNotFoundException | SQLException exception) {
+            writer.shutdownNow();
+            closeConnection();
             throw new IllegalStateException("无法初始化 KaFurnace SQLite", exception);
         }
     }
@@ -76,7 +97,7 @@ public final class SqliteFurnaceRepository implements FurnaceRepository {
     public List<FurnaceData> loadAll() {
         synchronized (databaseLock) {
             List<FurnaceData> loaded = new ArrayList<>();
-            String sql = "SELECT * FROM virtual_furnaces";
+            String sql = "SELECT * FROM virtual_furnaces ORDER BY owner_id, furnace_index";
             try (Statement statement = connection.createStatement(); ResultSet rows = statement.executeQuery(sql)) {
                 while (rows.next()) {
                     try {
@@ -95,126 +116,120 @@ public final class SqliteFurnaceRepository implements FurnaceRepository {
     /** 将数据副本提交到单线程写入队列。 */
     @Override
     public void save(FurnaceData data) {
-        writer.execute(() -> saveNow(data));
+        writer.save(data);
     }
 
-    /** 排入全部快照并等待先前写入完成。 */
+    /** 在同一串行写入器中等待关键物品快照得到 SQLite 确认。 */
+    @Override
+    public void saveCritical(FurnaceData data) {
+        writer.saveCritical(data);
+    }
+
+    /** 使用最终完整快照覆盖普通合并请求并等待 SQLite 写入完成。 */
     @Override
     public void flush(Collection<FurnaceData> data) {
-        for (FurnaceData furnace : data) {
-            save(furnace);
-        }
-        try {
-            writer.submit(() -> { }).get(30L, TimeUnit.SECONDS);
-        } catch (Exception exception) {
-            throw new IllegalStateException("等待 KaFurnace SQLite 刷新超时", exception);
-        }
-        Throwable failure = writeFailure.getAndSet(null);
-        if (failure != null) {
-            throw new IllegalStateException("KaFurnace SQLite 存在未成功的快照写入", failure);
-        }
+        writer.flush(data);
     }
 
     /** 刷新后关闭写线程与数据库连接。 */
     @Override
     public void close() {
-        writer.shutdown();
-        try {
-            if (!writer.awaitTermination(30L, TimeUnit.SECONDS)) {
-                logger.warning("KaFurnace SQLite 写线程未在 30 秒内停止");
-            }
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-        }
+        writer.close();
         synchronized (databaseLock) {
-            try {
-                connection.close();
-            } catch (SQLException exception) {
-                logger.log(Level.WARNING, "关闭 KaFurnace SQLite 失败", exception);
-            }
+            closeConnection();
         }
     }
 
-    /** 启用 WAL 并创建第一版完整快照表。 */
+    /** 启用 WAL 并创建首版发布使用的完整数据表。 */
     private void initializeSchema() throws SQLException {
         synchronized (databaseLock) {
             try (Statement statement = connection.createStatement()) {
                 statement.execute("PRAGMA journal_mode=WAL");
                 statement.execute("PRAGMA synchronous=NORMAL");
+                createCurrentTable(statement, "virtual_furnaces");
                 statement.execute("""
-                        CREATE TABLE IF NOT EXISTS virtual_furnaces (
-                          furnace_id TEXT NOT NULL,
-                          owner_id TEXT NOT NULL UNIQUE,
-                          state TEXT NOT NULL,
-                          input_item BLOB,
-                          fuel_item BLOB,
-                          output_item BLOB,
-                          recipe_key TEXT,
-                          cook_progress_ms INTEGER NOT NULL,
-                          cook_duration_ms INTEGER NOT NULL,
-                          burn_remaining_ms INTEGER NOT NULL,
-                          fuel_duration_ms INTEGER NOT NULL,
-                          last_advanced_at INTEGER NOT NULL,
-                          cycle INTEGER NOT NULL,
-                          settled_cycle INTEGER NOT NULL,
-                          revision INTEGER NOT NULL,
-                          updated_at INTEGER NOT NULL,
-                          output_experience REAL NOT NULL
-                        )
+                        CREATE UNIQUE INDEX IF NOT EXISTS idx_virtual_furnaces_owner_position
+                        ON virtual_furnaces(owner_id, furnace_index)
                         """);
+                statement.execute("""
+                        CREATE INDEX IF NOT EXISTS idx_virtual_furnaces_owner
+                        ON virtual_furnaces(owner_id)
+                        """);
+                statement.execute("PRAGMA user_version=1");
             }
         }
     }
 
+    /** 创建当前多熔炉快照表结构。 */
+    private void createCurrentTable(Statement statement, String tableName) throws SQLException {
+        statement.execute("""
+                CREATE TABLE IF NOT EXISTS %s (
+                  furnace_id TEXT NOT NULL PRIMARY KEY,
+                  owner_id TEXT NOT NULL,
+                  state TEXT NOT NULL,
+                  input_item BLOB,
+                  fuel_item BLOB,
+                  output_item BLOB,
+                  recipe_key TEXT,
+                  cook_progress_ms INTEGER NOT NULL,
+                  cook_duration_ms INTEGER NOT NULL,
+                  burn_remaining_ms INTEGER NOT NULL,
+                  fuel_duration_ms INTEGER NOT NULL,
+                  last_advanced_at INTEGER NOT NULL,
+                  cycle INTEGER NOT NULL,
+                  settled_cycle INTEGER NOT NULL,
+                  revision INTEGER NOT NULL,
+                  updated_at INTEGER NOT NULL,
+                  output_experience REAL NOT NULL,
+                  processing_result BLOB,
+                  processing_experience REAL NOT NULL DEFAULT 0,
+                  furnace_type TEXT NOT NULL,
+                  furnace_index INTEGER NOT NULL CHECK(furnace_index > 0),
+                  fuel_efficiency_level INTEGER NOT NULL DEFAULT 1,
+                  smelting_speed_level INTEGER NOT NULL DEFAULT 1,
+                  input_slot_level INTEGER NOT NULL DEFAULT 1,
+                  fuel_slot_level INTEGER NOT NULL DEFAULT 1,
+                  output_slot_level INTEGER NOT NULL DEFAULT 1,
+                  offline_smelting_enabled INTEGER NOT NULL DEFAULT 0,
+                  auto_output_delivery_enabled INTEGER NOT NULL DEFAULT 0,
+                  completion_notification_enabled INTEGER NOT NULL DEFAULT 0,
+                  additional_input_items BLOB,
+                  additional_fuel_items BLOB,
+                  additional_output_items BLOB,
+                  additional_output_experiences BLOB,
+                  processing_input_slot INTEGER NOT NULL DEFAULT 0,
+                  completed_batch_cycle INTEGER NOT NULL DEFAULT 0,
+                  notified_batch_cycle INTEGER NOT NULL DEFAULT 0
+                )
+                """.formatted(tableName));
+    }
+
     /** 在单写线程中序列化并原子 UPSERT 一个玩家快照。 */
-    private void saveNow(FurnaceData data) {
+    private void saveNow(FurnaceData data) throws Exception {
         synchronized (databaseLock) {
             try (PreparedStatement statement = connection.prepareStatement(UPSERT)) {
-                statement.setString(1, data.furnaceId().toString());
-                statement.setString(2, data.ownerId().toString());
-                statement.setString(3, data.state().name());
-                statement.setBytes(4, ItemStackCodec.encode(data.input()));
-                statement.setBytes(5, ItemStackCodec.encode(data.fuel()));
-                statement.setBytes(6, ItemStackCodec.encode(data.output()));
-                statement.setString(7, data.recipeKey());
-                statement.setLong(8, data.cookProgressMillis());
-                statement.setLong(9, data.cookDurationMillis());
-                statement.setLong(10, data.burnRemainingMillis());
-                statement.setLong(11, data.currentFuelDurationMillis());
-                statement.setLong(12, data.lastAdvancedAt());
-                statement.setLong(13, data.cycle());
-                statement.setLong(14, data.settledCycle());
-                statement.setLong(15, data.revision());
-                statement.setLong(16, data.updatedAt());
-                statement.setDouble(17, data.outputExperience());
+                JdbcFurnaceDataMapper.bind(statement, data);
                 statement.executeUpdate();
-            } catch (Exception exception) {
-                writeFailure.set(exception);
-                logger.log(Level.SEVERE, "保存虚拟熔炉失败 owner=" + data.ownerId(), exception);
             }
+        }
+    }
+
+    /** 尽力关闭可能已经打开的 SQLite 连接并清空引用。 */
+    private void closeConnection() {
+        if (connection == null) {
+            return;
+        }
+        try {
+            connection.close();
+        } catch (SQLException exception) {
+            logger.log(Level.WARNING, "关闭 KaFurnace SQLite 失败", exception);
+        } finally {
+            connection = null;
         }
     }
 
     /** 将当前查询行反序列化为完整领域数据副本。 */
     private FurnaceData read(ResultSet rows) throws Exception {
-        return new FurnaceData(
-                UUID.fromString(rows.getString("furnace_id")),
-                UUID.fromString(rows.getString("owner_id")),
-                FurnaceState.valueOf(rows.getString("state")),
-                ItemStackCodec.decode(rows.getBytes("input_item")),
-                ItemStackCodec.decode(rows.getBytes("fuel_item")),
-                ItemStackCodec.decode(rows.getBytes("output_item")),
-                rows.getString("recipe_key"),
-                rows.getLong("cook_progress_ms"),
-                rows.getLong("cook_duration_ms"),
-                rows.getLong("burn_remaining_ms"),
-                rows.getLong("fuel_duration_ms"),
-                rows.getLong("last_advanced_at"),
-                rows.getLong("cycle"),
-                rows.getLong("settled_cycle"),
-                rows.getLong("revision"),
-                rows.getLong("updated_at"),
-                rows.getDouble("output_experience")
-        );
+        return JdbcFurnaceDataMapper.read(rows);
     }
 }

@@ -3,12 +3,16 @@ package org.katacr.kafurnace.inventory;
 import java.util.UUID;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+import org.katacr.kafurnace.furnace.FurnaceSnapshot;
 
-/** 标记一个原版 Furnace Inventory 对应的玩家和虚拟熔炉。 */
+/** 标记箱子熔炉对应的玩家、虚拟熔炉和最后一次实际渲染状态。 */
 public final class VirtualFurnaceHolder implements InventoryHolder {
     private final UUID ownerId;
     private final UUID furnaceId;
     private Inventory inventory;
+    private ItemStack[] renderedStorage;
+    private long renderedRevision = -1L;
 
     /** 创建尚未绑定 Bukkit Inventory 的持有者标记。 */
     public VirtualFurnaceHolder(UUID ownerId, UUID furnaceId) {
@@ -16,7 +20,7 @@ public final class VirtualFurnaceHolder implements InventoryHolder {
         this.furnaceId = furnaceId;
     }
 
-    /** 绑定创建完成的原版熔炉库存。 */
+    /** 绑定创建完成的箱子熔炉库存。 */
     public void attach(Inventory inventory) {
         if (this.inventory != null) {
             throw new IllegalStateException("inventory already attached");
@@ -32,6 +36,48 @@ public final class VirtualFurnaceHolder implements InventoryHolder {
     /** 返回虚拟熔炉 ID。 */
     public UUID furnaceId() {
         return furnaceId;
+    }
+
+    /** 记录已经写入玩家视图的全部已解锁虚拟槽和对应领域修订号。 */
+    synchronized void recordRendered(FurnaceSnapshot snapshot) {
+        recordRendered(
+                snapshot,
+                snapshot.upgrades().inputSlotLevel(),
+                snapshot.upgrades().fuelSlotLevel(),
+                snapshot.upgrades().outputSlotLevel()
+        );
+    }
+
+    /** 记录当前布局实际可见的已解锁槽位，允许自定义布局少于六个位置。 */
+    synchronized void recordRendered(
+            FurnaceSnapshot snapshot,
+            int visibleInputs,
+            int visibleFuels,
+            int visibleOutputs
+    ) {
+        java.util.List<ItemStack> rendered = new java.util.ArrayList<>();
+        rendered.addAll(snapshot.inputs().subList(0, visibleInputs));
+        rendered.addAll(snapshot.fuels().subList(0, visibleFuels));
+        rendered.addAll(snapshot.outputs().subList(0, visibleOutputs));
+        renderedStorage = rendered.toArray(ItemStack[]::new);
+        renderedRevision = snapshot.revision();
+    }
+
+    /** 返回最后一次实际渲染的三个虚拟槽副本，尚未渲染时返回 null。 */
+    synchronized ItemStack[] renderedStorage() {
+        if (renderedStorage == null) {
+            return null;
+        }
+        ItemStack[] copy = new ItemStack[renderedStorage.length];
+        for (int index = 0; index < renderedStorage.length; index++) {
+            copy[index] = renderedStorage[index] == null ? null : renderedStorage[index].clone();
+        }
+        return copy;
+    }
+
+    /** 判断一个排队的后台快照是否早于当前已经渲染的状态。 */
+    synchronized boolean isOlderThanRendered(FurnaceSnapshot snapshot) {
+        return snapshot.revision() < renderedRevision;
     }
 
     /** 返回与该持有者绑定的 Bukkit 库存。 */

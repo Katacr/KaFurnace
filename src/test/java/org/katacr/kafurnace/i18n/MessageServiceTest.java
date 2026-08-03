@@ -44,6 +44,15 @@ class MessageServiceTest {
         assertTrue(user.isConfigurationSection("future.empty-section"));
     }
 
+    /** 验证语言中的版本变量使用插件实际版本，不需要每次发布手工改翻译。 */
+    @Test
+    void replacesBundledVersionVariable() {
+        assertEquals(
+                "KaFurnace V1.2.3 enabled",
+                MessageService.replaceVersion("KaFurnace V{version} enabled", "1.2.3")
+        );
+    }
+
     /** 从内联 YAML 创建测试配置。 */
     private YamlConfiguration load(String yaml) {
         return YamlConfiguration.loadConfiguration(new StringReader(yaml));

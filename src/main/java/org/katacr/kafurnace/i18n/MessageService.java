@@ -17,8 +17,8 @@ public final class MessageService {
     private static final String[] SUPPORTED_LOCALES = {"zh_CN", "en_US"};
 
     private final JavaPlugin plugin;
-    private final Map<String, YamlConfiguration> languages = new HashMap<>();
-    private String defaultLocale = FALLBACK_LOCALE;
+    private volatile Map<String, YamlConfiguration> languages = Map.of();
+    private volatile String defaultLocale = FALLBACK_LOCALE;
 
     /** 创建绑定指定插件资源和数据目录的消息服务。 */
     public MessageService(JavaPlugin plugin) {
@@ -26,34 +26,56 @@ public final class MessageService {
     }
 
     /** 释放、增量更新并加载全部内置语言文件。 */
-    public void initialize() {
-        languages.clear();
+    public synchronized void initialize() {
+        Map<String, YamlConfiguration> loaded = new HashMap<>();
         File languageFolder = new File(plugin.getDataFolder(), "lang");
         if (!languageFolder.isDirectory() && !languageFolder.mkdirs()) {
             plugin.getLogger().warning("无法创建语言目录，将尝试直接读取 JAR 内语言资源");
         }
         for (String locale : SUPPORTED_LOCALES) {
-            loadLanguage(locale, languageFolder);
+            YamlConfiguration language = loadLanguage(locale, languageFolder);
+            if (language != null) {
+                loaded.put(locale, language);
+            }
         }
+        languages = Map.copyOf(loaded);
         String configured = plugin.getConfig().getString("language", FALLBACK_LOCALE);
-        if (configured != null && languages.containsKey(configured)) {
+        if (configured != null && loaded.containsKey(configured)) {
             defaultLocale = configured;
         } else {
+            defaultLocale = FALLBACK_LOCALE;
             plugin.getLogger().warning("不支持的 language 配置: " + configured + "，已回退到 " + FALLBACK_LOCALE);
         }
     }
 
     /** 返回默认语言中的消息，并替换成对出现的花括号参数。 */
     public String get(String key, String... replacements) {
-        YamlConfiguration language = languages.getOrDefault(defaultLocale, languages.get(FALLBACK_LOCALE));
+        Map<String, YamlConfiguration> currentLanguages = languages;
+        YamlConfiguration language = currentLanguages.getOrDefault(
+                defaultLocale,
+                currentLanguages.get(FALLBACK_LOCALE)
+        );
         String message = language == null ? key : language.getString(key, key);
         if (message == null) {
             message = key;
         }
+        message = replaceVersion(message, currentVersion());
         for (int index = 0; index + 1 < replacements.length; index += 2) {
             message = message.replace("{" + replacements[index] + "}", replacements[index + 1]);
         }
         return message;
+    }
+
+    /** 用插件描述中的实际版本替换内置版本变量，避免语言文件在升级后显示旧版本。 */
+    static String replaceVersion(String message, String version) {
+        return message.replace("{version}", version);
+    }
+
+    /** 返回运行插件版本；无插件描述的轻量测试环境使用 unknown。 */
+    private String currentVersion() {
+        return plugin == null || plugin.getDescription() == null
+                ? "unknown"
+                : plugin.getDescription().getVersion();
     }
 
     /** 返回已经转换传统 & 颜色代码的默认语言消息。 */
@@ -62,7 +84,7 @@ public final class MessageService {
     }
 
     /** 从磁盘加载单个语言文件，磁盘不可用时回退到 JAR 资源。 */
-    private void loadLanguage(String locale, File languageFolder) {
+    private YamlConfiguration loadLanguage(String locale, File languageFolder) {
         File languageFile = new File(languageFolder, locale + ".yml");
         try {
             if (!languageFile.isFile()) {
@@ -70,13 +92,12 @@ public final class MessageService {
             }
             mergeMissingKeys(locale, languageFile);
             if (languageFile.isFile()) {
-                languages.put(locale, YamlConfiguration.loadConfiguration(languageFile));
-                return;
+                return YamlConfiguration.loadConfiguration(languageFile);
             }
-            loadBundledFallback(locale);
+            return loadBundledFallback(locale);
         } catch (Exception exception) {
             plugin.getLogger().warning("加载语言文件 " + locale + " 失败: " + exception.getMessage());
-            loadBundledFallback(locale);
+            return loadBundledFallback(locale);
         }
     }
 
@@ -140,17 +161,18 @@ public final class MessageService {
     }
 
     /** 直接从插件资源读取语言，供磁盘释放或更新失败时使用。 */
-    private void loadBundledFallback(String locale) {
+    private YamlConfiguration loadBundledFallback(String locale) {
         try (InputStream stream = plugin.getResource("lang/" + locale + ".yml")) {
             if (stream == null) {
                 plugin.getLogger().warning("找不到内置语言资源: " + locale + ".yml");
-                return;
+                return null;
             }
-            languages.put(locale, YamlConfiguration.loadConfiguration(
+            return YamlConfiguration.loadConfiguration(
                     new InputStreamReader(stream, StandardCharsets.UTF_8)
-            ));
+            );
         } catch (Exception exception) {
             plugin.getLogger().warning("读取内置语言资源 " + locale + " 失败: " + exception.getMessage());
+            return null;
         }
     }
 }

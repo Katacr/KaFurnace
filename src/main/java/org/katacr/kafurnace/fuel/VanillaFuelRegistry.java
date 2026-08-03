@@ -8,11 +8,11 @@ import org.bukkit.inventory.ItemStack;
 import org.katacr.kafurnace.furnace.FuelSpec;
 import org.katacr.kafurnace.furnace.FurnaceFuelRegistry;
 
-/** 提供第一版 DEMO 使用的跨版本常见原版燃料规则。 */
+/** 按服务端 Material 燃料声明提供跨版本原版燃烧时长。 */
 public final class VanillaFuelRegistry implements FurnaceFuelRegistry {
     private final Map<Material, FuelSpec> fuels = new EnumMap<>(Material.class);
 
-    /** 创建包含煤炭、木制燃料、岩浆桶等常见规则的注册表。 */
+    /** 创建覆盖当前服务端全部原版燃料并保留岩浆桶容器的注册表。 */
     public VanillaFuelRegistry() {
         register("COAL", 80_000L);
         register("CHARCOAL", 80_000L);
@@ -24,13 +24,8 @@ public final class VanillaFuelRegistry implements FurnaceFuelRegistry {
         registerWithRemainder("LAVA_BUCKET", 1_000_000L, "BUCKET");
 
         for (Material material : Material.values()) {
-            String name = material.name();
-            if (name.endsWith("_LOG")
-                    || name.endsWith("_WOOD")
-                    || name.endsWith("_STEM")
-                    || name.endsWith("_HYPHAE")
-                    || name.endsWith("_PLANKS")) {
-                fuels.putIfAbsent(material, new FuelSpec(15_000L, null));
+            if (material.isFuel()) {
+                fuels.putIfAbsent(material, new FuelSpec(inferBurnDuration(material.name()), null));
             }
         }
     }
@@ -59,5 +54,40 @@ public final class VanillaFuelRegistry implements FurnaceFuelRegistry {
         if (material != null && remainder != null) {
             fuels.put(material, new FuelSpec(durationMillis, new ItemStack(remainder)));
         }
+    }
+
+    /** 按原版燃料类别推导毫秒时长，未知的新燃料使用一件半物品的保守基线。 */
+    private long inferBurnDuration(String name) {
+        if (name.endsWith("_BOAT") || name.endsWith("_CHEST_BOAT") || name.equals("BOAT")) {
+            return 60_000L;
+        }
+        if (name.equals("SCAFFOLDING")) {
+            return 20_000L;
+        }
+        if (name.endsWith("_SLAB")) {
+            return 7_500L;
+        }
+        if (name.endsWith("_SWORD")
+                || name.endsWith("_PICKAXE")
+                || name.endsWith("_SHOVEL")
+                || name.endsWith("_AXE")
+                || name.endsWith("_HOE")
+                || name.endsWith("_DOOR")
+                || name.endsWith("_SIGN")) {
+            return 10_000L;
+        }
+        if (name.endsWith("_SAPLING")
+                || name.endsWith("_BUTTON")
+                || name.endsWith("_WOOL")
+                || name.equals("BOWL")
+                || name.equals("DEAD_BUSH")
+                || name.equals("AZALEA")
+                || name.equals("FLOWERING_AZALEA")) {
+            return 5_000L;
+        }
+        if (name.endsWith("_CARPET") || name.equals("MOSS_CARPET")) {
+            return 3_350L;
+        }
+        return 15_000L;
     }
 }

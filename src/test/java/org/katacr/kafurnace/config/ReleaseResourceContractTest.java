@@ -1,0 +1,88 @@
+package org.katacr.kafurnace.config;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
+
+/** 验证 V1.0.0 默认配置、命令声明和双语资源保持同步。 */
+class ReleaseResourceContractTest {
+    /** 验证发布配置启用五 Tick 刷新并声明当前升级版本。 */
+    @Test
+    void bundledConfigUsesCurrentVersionAndRefreshInterval() {
+        YamlConfiguration config = load("config.yml");
+
+        assertEquals(1, config.getInt("config-version"));
+        assertEquals(5L, config.getLong("engine-interval-ticks"));
+        assertFalse(config.contains("offline-processing"));
+        assertEquals("sqlite", config.getString("database.type"));
+        assertEquals("furnaces.db", config.getString("database.sqlite.file_name"));
+        assertEquals(256, config.getInt("database.write_queue_capacity"));
+        assertEquals(3306, config.getInt("database.mysql.port"));
+        assertEquals("kafurnace", config.getString("database.mysql.username"));
+        assertEquals("", config.getString("database.mysql.password"));
+        assertTrue(config.getString("database.mysql.params").contains("sslMode=VERIFY_IDENTITY"));
+    }
+
+    /** 验证插件命令、别名和管理权限存在。 */
+    @Test
+    void pluginDescriptorDeclaresReleaseCommandsAndPermissions() {
+        YamlConfiguration plugin = load("plugin.yml");
+
+        assertEquals("1.16", plugin.getString("api-version"));
+        assertTrue(plugin.getBoolean("folia-supported"));
+        assertTrue(plugin.getStringList("softdepend").contains("PlaceholderAPI"));
+        assertTrue(plugin.getStringList("softdepend").contains("Vault"));
+        assertTrue(plugin.getStringList("softdepend").contains("PlayerPoints"));
+        assertTrue(plugin.getStringList("commands.kafurnace.aliases").contains("kf"));
+        assertEquals("kafurnace.use", plugin.getString("commands.kafurnace.permission"));
+        assertEquals("op", plugin.getString("permissions.kafurnace.admin.default"));
+        assertEquals("op", plugin.getString("permissions.kafurnace.admin.furnace.view.default"));
+        assertEquals("op", plugin.getString("permissions.kafurnace.admin.furnace.modify.default"));
+        assertTrue(load("upgrades.yml").contains("upgrades.smelting_speed.levels.6.price"));
+    }
+
+    /** 验证中英文语言文件拥有相同叶子键，避免切换语言后显示原始键名。 */
+    @Test
+    void bundledLanguagesExposeMatchingKeys() {
+        YamlConfiguration chinese = load("lang/zh_CN.yml");
+        YamlConfiguration english = load("lang/en_US.yml");
+
+        assertEquals(leafKeys(chinese), leafKeys(english));
+        assertTrue(chinese.contains("command.help.reload"));
+        assertTrue(chinese.contains("command.ui-init.prompt"));
+        assertTrue(chinese.contains("command.persistence-failed"));
+        assertTrue(chinese.contains("inventory.type.blast_furnace"));
+        assertTrue(chinese.contains("inventory.type.smoker"));
+        assertTrue(chinese.getString("plugin.enabled").contains("{version}"));
+        assertTrue(english.getString("command.help.header").contains("{version}"));
+    }
+
+    /** 返回 YAML 中全部非配置节节点。 */
+    private Set<String> leafKeys(YamlConfiguration config) {
+        return config.getKeys(true).stream()
+                .filter(key -> !config.isConfigurationSection(key))
+                .collect(Collectors.toSet());
+    }
+
+    /** 从测试 classpath 读取一份 UTF-8 YAML 资源。 */
+    private YamlConfiguration load(String path) {
+        try (InputStream stream = getClass().getClassLoader().getResourceAsStream(path)) {
+            if (stream == null) {
+                throw new IllegalStateException("测试资源中缺少 " + path);
+            }
+            return YamlConfiguration.loadConfiguration(
+                    new InputStreamReader(stream, StandardCharsets.UTF_8)
+            );
+        } catch (Exception exception) {
+            throw new IllegalStateException("无法读取 " + path, exception);
+        }
+    }
+}

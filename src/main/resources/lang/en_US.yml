@@ -1,18 +1,91 @@
 # KaFurnace English language file
 
 inventory:
-  title: "&8Personal Virtual Furnace"
-
+  type:
+    furnace: "Furnace"
+    blast_furnace: "Blast Furnace"
+    smoker: "Smoker"
+  state:
+    idle: "&7Idle"
+    running: "&aSmelting"
+    paused_offline: "&ePaused Offline"
+    blocked_output: "&cOutput Full"
 command:
   player-only: "&cThis command can only be used by a player."
+  no-permission: "&cYou do not have permission to perform this action."
+  unknown: "&cUnknown subcommand. Use /{label} help."
+  furnace-not-found: "&cThat furnace could not be found and may have been removed."
+  persistence-failed: "&cThe database is temporarily unavailable. This furnace action was cancelled; try again later."
+  help:
+    header: "&6&lKaFurnace V{version} Help"
+    open: "&e/kf &7- Open the furnace list menu"
+    lang-view: "&e/kf lang &7- Show the current message language"
+    reload: "&e/kf reload &7- Reload configuration, languages, and UI"
+    lang-set: "&e/kf lang <zh_CN|en_US> &7- Set the global message language"
+    ui: "&e/kf ui <zh_CN|en_US> &7- Install missing menu templates"
+    admin: "&e/kf admin furnace <player|UUID> <index> <get|set|reset> ... &7- Manage furnace upgrades"
+  reload:
+    success: "&aKaFurnace configuration, languages, and UI have been reloaded."
+    failed: "&cKaFurnace reload failed. Check the server console."
+  lang:
+    current: "&7Current global message language: &f{locale}"
+    usage: "&cUsage: /kf lang <zh_CN|en_US>"
+    success: "&aGlobal message language changed to &f{locale}&a. Custom UI text was not overwritten."
+    failed: "&cLanguage change failed. Check the server console."
+  ui-init:
+    prompt: "&eAn administrator must select a menu template before first use. Existing UI files are preserved:"
+    zh-button: "&a[释放中文菜单]"
+    en-button: "&b[Release English Menus]"
+    waiting-admin: "&cKaFurnace menus are not initialized. Contact a server administrator."
+    usage: "&cUsage: /kf ui <zh_CN|en_US>"
+    success: "&aInstalled {count} missing menus from {locale} and reloaded KaFurnace."
+    failed: "&cCould not install menu templates: {error}"
+  purchase:
+    success: "&aYou now own furnace #{index}."
+    max: "&cYou have reached the limit of 10 furnaces."
+  upgrade:
+    select: "&eClick one of your furnaces in the main menu to select the upgrade target."
+    success: "&aThe furnace type has been updated."
+    not-empty: "&cRemove all input, fuel, and output, then wait for active fuel to expire before upgrading."
+    same-type: "&eThat furnace already uses the selected type."
+  transaction:
+    success: "&aOperation completed. Paid &f{price} {provider}&a."
+    not-found: "&cThe selected furnace could not be found."
+    max-furnaces: "&cYou have reached the furnace limit."
+    same-type: "&eThat furnace already uses the selected type; nothing was charged."
+    furnace-not-empty: "&cRemove all input, fuel, and output and wait for active fuel to expire before switching type."
+    max-level: "&eThat upgrade is already at its maximum level."
+    already-unlocked: "&eThat ability is already unlocked."
+    invalid-value: "&cThe level or toggle value is invalid."
+    locked-slot-not-empty: "&cThe level cannot be reduced while a slot that would be locked still contains items."
+    provider-unavailable: "&cThe required economy provider is unavailable; no operation was performed."
+    insufficient-funds: "&cInsufficient balance. Required: &f{price} {provider}&c."
+    payment-failed: "&cThe economy withdrawal failed; no operation was performed."
+    persistence-failed: "&cThe database commit failed. The operation was cancelled and a refund was attempted; check your balance."
+  completion-notification: "&aAll valid input in furnace #{index} has finished smelting."
+  admin:
+    usage: "&cUsage: /kf admin furnace <player|UUID> <1-10> <get|set|reset> [property] [value]"
+    invalid-target: "&cThe player or furnace index is invalid."
+    not-found: "&cThe selected furnace does not exist for that player."
+    invalid-property: "&cUnknown property. Use one of the five level keys or three unlock keys."
+    invalid-value: "&cLevels must be 1-6 and unlock values must be true or false."
+    locked-slot-not-empty: "&cThe slot level cannot be reduced while a slot that would be locked contains items."
+    failed: "&cThe administrator upgrade write failed."
+    success: "&aSet {property} to {value} for player {player}, furnace #{index}."
+    get: "&6Player {player}, furnace #{index} &7| input_slot={input_slot}, fuel_slot={fuel_slot}, output_slot={output_slot}, fuel_efficiency={fuel_efficiency}, smelting_speed={smelting_speed}, offline_smelting={offline_smelting}, auto_output_delivery={auto_output_delivery}, completion_notification={completion_notification}"
 
 plugin:
-  enabled: "KaFurnace DEMO enabled with {count} furnace recipes indexed"
-  offline-processing-ignored: "The first DEMO always pauses offline processing; ignored offline-processing: true"
-  dependency-check: "Checking the SQLite JDBC runtime dependency..."
-
-renderer:
-  unsupported: "This server cannot render all virtual furnace progress properties; items and processing still work"
+  placeholderapi-enabled: "PlaceholderAPI UI variables and the KaFurnace expansion are enabled."
+  placeholderapi-registration-failed: "Could not register the PlaceholderAPI expansion; only built-in UI variables will be resolved."
+  enabled: "KaFurnace V{version} enabled with {count} cooking recipes indexed"
+  dependency-check: "Checking the {type} JDBC runtime dependency..."
+  database-restart-required: "The configured database type changed; the active connection is unchanged until a full server restart"
+  scheduler: "Scheduler platform: {platform}"
+  inventory-conservation-failed: "Could not reclaim {amount} virtual display items from player {player}; debited the virtual slots to preserve conservation"
+  inventory-return-dropped: "Player {player} had no room for {amount} items returned by conservation rollback; dropped them safely at the player"
+  ui-config-updated: "Updated or added {count} nodes in menu {file}"
+  ui-config-invalid: "Menu {file} is invalid; using the bundled template for the same language: {error}"
+  upgrades-config-updated: "Added {count} missing keys to upgrades.yml"
 
 config-update:
   detected: "Detected config v{old}; updating to v{new}..."
