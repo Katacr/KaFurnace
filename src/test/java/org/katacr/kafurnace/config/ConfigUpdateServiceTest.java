@@ -2,6 +2,7 @@ package org.katacr.kafurnace.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.StringReader;
 import java.util.List;
@@ -21,24 +22,88 @@ class ConfigUpdateServiceTest {
                 removed-setting: true
                 """);
         YamlConfiguration newConfig = load("""
-                config-version: 2
+                config-version: 3
                 language: zh_CN
                 engine-interval-ticks: 5
                 checkpoint-seconds: 30
                 time_format: yyyy-MM-dd HH:mm:ss
-                countdown_format: HH:mm:ss
+                countdown_format:
+                  day: 天
+                  hour: 时
+                  minute: 分
+                  second: 秒
                 """);
 
         Map<String, Object> userValues = ConfigUpdateService.extractUserValues(oldConfig);
         ConfigUpdateService.applySupportedUserValues(newConfig, userValues);
 
-        assertEquals(2, newConfig.getInt("config-version"));
+        assertEquals(3, newConfig.getInt("config-version"));
         assertEquals("en_US", newConfig.getString("language"));
         assertEquals(10, newConfig.getInt("engine-interval-ticks"));
         assertEquals(30, newConfig.getInt("checkpoint-seconds"));
         assertEquals("yyyy-MM-dd HH:mm:ss", newConfig.getString("time_format"));
-        assertEquals("HH:mm:ss", newConfig.getString("countdown_format"));
+        assertEquals("天", newConfig.getString("countdown_format.day"));
         assertFalse(newConfig.contains("removed-setting"));
+    }
+
+    /** V2 字符串倒计时格式不能覆盖 V3 配置节，新版四段默认值应完整保留。 */
+    @Test
+    void discardsLegacyCountdownScalarDuringV2ToV3Update() {
+        YamlConfiguration oldConfig = load("""
+                config-version: 2
+                countdown_format: HH时mm分ss秒
+                """);
+        YamlConfiguration newConfig = load("""
+                config-version: 3
+                countdown_format:
+                  day: 天
+                  hour: 时
+                  minute: 分
+                  second: 秒
+                """);
+
+        ConfigUpdateService.applySupportedUserValues(
+                newConfig,
+                ConfigUpdateService.extractUserValues(oldConfig)
+        );
+
+        assertEquals(3, newConfig.getInt("config-version"));
+        assertTrue(newConfig.isConfigurationSection("countdown_format"));
+        assertEquals("天", newConfig.getString("countdown_format.day"));
+        assertEquals("时", newConfig.getString("countdown_format.hour"));
+        assertEquals("分", newConfig.getString("countdown_format.minute"));
+        assertEquals("秒", newConfig.getString("countdown_format.second"));
+    }
+
+    /** 已使用四段结构的自定义时长文本属于同类型叶子值，升级时应继续保留。 */
+    @Test
+    void preservesCompatibleCountdownSectionValues() {
+        YamlConfiguration current = load("""
+                config-version: 2
+                countdown_format:
+                  day: 日
+                  hour: 小时
+                  minute: 分钟
+                  second: 秒钟
+                """);
+        YamlConfiguration updated = load("""
+                config-version: 3
+                countdown_format:
+                  day: 天
+                  hour: 时
+                  minute: 分
+                  second: 秒
+                """);
+
+        ConfigUpdateService.applySupportedUserValues(
+                updated,
+                ConfigUpdateService.extractUserValues(current)
+        );
+
+        assertEquals("日", updated.getString("countdown_format.day"));
+        assertEquals("小时", updated.getString("countdown_format.hour"));
+        assertEquals("分钟", updated.getString("countdown_format.minute"));
+        assertEquals("秒钟", updated.getString("countdown_format.second"));
     }
 
     /** 验证 UI 文件升级只补齐缺失键，不覆盖已有槽位和材质自定义值。 */

@@ -13,8 +13,12 @@ language: "en_US"
 engine-interval-ticks: 5
 checkpoint-seconds: 30
 max-settlements-per-advance: 64
-time_format: "yyyy年MM月dd日 HH:mm:ss"
-countdown_format: "HH时mm分ss秒"
+time_format: "yyyy-MM-dd HH:mm:ss"
+countdown_format:
+  day: d
+  hour: h
+  minute: m
+  second: s
 ```
 
 | Setting | Description | Applied by |
@@ -24,7 +28,10 @@ countdown_format: "HH时mm分ss秒"
 | `checkpoint-seconds` | Full snapshot checkpoint interval | `/kf reload` |
 | `max-settlements-per-advance` | Maximum cycles completed by one advance | Restart |
 | `time_format` | Display format for estimated completion timestamps | `/kf reload` |
-| `countdown_format` | Display format for readable duration variables | `/kf reload` |
+| `countdown_format.day` | Literal unit appended to a day value | `/kf reload` |
+| `countdown_format.hour` | Literal unit appended to an hour value | `/kf reload` |
+| `countdown_format.minute` | Literal unit appended to a minute value | `/kf reload` |
+| `countdown_format.second` | Literal unit appended to seconds and zero duration | `/kf reload` |
 
 Actual cooking time uses absolute time rather than counting ticks.
 
@@ -32,9 +39,9 @@ Actual cooking time uses absolute time rather than counting ticks.
 
 `time_format` uses Java `DateTimeFormatter` syntax and formats `{cook_all_finish_time}` in the server system time zone. Common tokens include `yyyy` (year), `MM` (month), `dd` (day), `HH` (24-hour clock), `mm` (minute), and `ss` (second).
 
-For an English-style display, values such as `yyyy-MM-dd HH:mm:ss` and `HH:mm:ss` can be used.
+`countdown_format` controls every readable `*_time` duration variable. KaFurnace joins day, hour, minute, and second units in that order and omits units whose value is zero. For example, `90061000` milliseconds becomes `1d1h1m1s`, `3600000` milliseconds becomes `1h`, and `60000` milliseconds becomes `1m`. When all four values are zero, the `second` unit renders `0s` instead of an empty value.
 
-`countdown_format` controls every readable `*_time` duration variable. It supports `d`/`dd`, `H`/`HH`, `m`/`mm`, and `s`/`ss`. Without a day token, hours are cumulative; with a day token, hours wrap within `0..23`. Single quotes escape token letters as text, and two consecutive quotes produce one quote. An invalid pattern prevents startup or rejects that `/kf reload`.
+Each child value is literal unit text, not a numeric placeholder or format pattern. KaFurnace prepends an unpadded decimal integer automatically, so `hour: h` renders `1h`, never `01h`. Setting `day: " days"` renders `1 days`; every letter in `days` remains ordinary text and is never parsed again. Days are cumulative, hours stay within `0..23`, and minutes and seconds stay within `0..59`. An empty unit prevents startup or rejects that `/kf reload`.
 
 ## SQLite
 
@@ -69,6 +76,6 @@ Set a strong password for the dedicated account. `sslMode=VERIFY_IDENTITY` verif
 
 ## Automatic updates
 
-`config-version` is managed by KaFurnace and should not be edited. When the configuration structure changes, KaFurnace backs up the old file, writes the new defaults, and restores user values for settings that remain supported.
+`config-version` is managed by KaFurnace and should not be edited. When the configuration structure changes, KaFurnace backs up the old file, writes the new defaults, and restores only user values whose paths and node types remain compatible. The former scalar `countdown_format` cannot be split into four units without ambiguity, so that upgrade keeps the old file as a backup and uses the new unit defaults.
 
 Purchase, type-switch, level, and unlock prices are not stored in the main config. See [upgrades.yml](upgrades.md).

@@ -65,6 +65,7 @@ button:
         [
           "&7当前: &f{input_slot_level} &8-> &f{input_slot_next_level}",
           "&7最高等级: &f{input_slot_permission_max_level}",
+          "&7解锁更多原料槽的容量",
           "&7价格: &f{input_slot_price} {input_slot_provider}",
         ]
   "f":
@@ -76,6 +77,7 @@ button:
         [
           "&7当前: &f{fuel_slot_level} &8-> &f{fuel_slot_next_level}",
           "&7最高等级: &f{fuel_slot_permission_max_level}",
+          "&7解锁更多燃料槽的容量",
           "&7价格: &f{fuel_slot_price} {fuel_slot_provider}",
         ]
   "o":
@@ -87,6 +89,7 @@ button:
         [
           "&7当前: &f{output_slot_level} &8-> &f{output_slot_next_level}",
           "&7最高等级: &f{output_slot_permission_max_level}",
+          "&7解锁更多产物槽的容量",
           "&7价格: &f{output_slot_price} {output_slot_provider}",
         ]
   "e":

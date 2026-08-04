@@ -172,7 +172,7 @@ button:
 | `{fuel_all_remaining_time}` | 按 `countdown_format` 格式化的全部燃料预计时长 |
 | `{fuel_sufficient_for_all_input}` | 当前全部燃料是否足以熔完全部有效原料 |
 
-两个进度条变量自带颜色代码。所有“剩余秒”向上取整为整数；毫秒和已用/总时长秒变量保留实际精度。全部完成估算假定当前配方不变、燃料充足且输出不阻塞，只适合显示。
+两个进度条变量自带颜色代码。所有“剩余秒”向上取整为整数；毫秒和已用/总时长秒变量保留实际精度。全部 `*_time` 只拼接 `countdown_format` 中数值非零的区间，整数不补前导零，零时长使用秒单位显示。全部完成估算假定当前配方不变、燃料充足且输出不阻塞，只适合显示。
 
 布尔变量显示 `lang/zh_CN.yml` 或 `lang/en_US.yml` 中的本地化文本，经济提供者显示本地化的 `金币`/`点券` 或 `Money`/`Points`。需要用于条件、脚本或配置判断时，在变量名末尾添加 `_raw`，例如 `{offline_smelting_enabled_raw}`、`{fuel_sufficient_for_all_input_raw}` 和 `{input_slot_provider_raw}`，原始值固定为小写的 `true`、`false`、`vault` 或 `playerpoints`。
 

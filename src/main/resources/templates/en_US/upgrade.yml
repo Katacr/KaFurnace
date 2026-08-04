@@ -64,7 +64,8 @@ button:
       lore:
         [
           "&7Current: &f{input_slot_level} &8-> &f{input_slot_next_level}",
-          "&7Permission limit: &f{input_slot_permission_max_level}",
+          "&7Maximum level: &f{input_slot_permission_max_level}",
+          "&7Unlocks more input slot capacity",
           "&7Price: &f{input_slot_price} {input_slot_provider}",
         ]
   "f":
@@ -75,7 +76,8 @@ button:
       lore:
         [
           "&7Current: &f{fuel_slot_level} &8-> &f{fuel_slot_next_level}",
-          "&7Permission limit: &f{fuel_slot_permission_max_level}",
+          "&7Maximum level: &f{fuel_slot_permission_max_level}",
+          "&7Unlocks more fuel slot capacity",
           "&7Price: &f{fuel_slot_price} {fuel_slot_provider}",
         ]
   "o":
@@ -86,7 +88,8 @@ button:
       lore:
         [
           "&7Current: &f{output_slot_level} &8-> &f{output_slot_next_level}",
-          "&7Permission limit: &f{output_slot_permission_max_level}",
+          "&7Maximum level: &f{output_slot_permission_max_level}",
+          "&7Unlocks more output slot capacity",
           "&7Price: &f{output_slot_price} {output_slot_provider}",
         ]
   "e":
@@ -97,7 +100,7 @@ button:
       lore:
         [
           "&7Current: &f{fuel_efficiency_level} &8-> &f{fuel_efficiency_next_level}",
-          "&7Permission limit: &f{fuel_efficiency_permission_max_level}",
+          "&7Maximum level: &f{fuel_efficiency_permission_max_level}",
           "&7Makes fuel burn longer",
           "&7Price: &f{fuel_efficiency_price} {fuel_efficiency_provider}",
         ]
@@ -109,7 +112,7 @@ button:
       lore:
         [
           "&7Current: &f{smelting_speed_level} &8-> &f{smelting_speed_next_level}",
-          "&7Permission limit: &f{smelting_speed_permission_max_level}",
+          "&7Maximum level: &f{smelting_speed_permission_max_level}",
           "&7Increases smelting speed",
           "&7Price: &f{smelting_speed_price} {smelting_speed_provider}",
         ]

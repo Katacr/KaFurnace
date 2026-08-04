@@ -172,7 +172,7 @@ Material lists are valid only for `dynamic: cook` and `dynamic: burn`. A list on
 | `{fuel_all_remaining_time}` | All-fuel duration formatted by `countdown_format` |
 | `{fuel_sufficient_for_all_input}` | Whether all available fuel can finish all current valid input |
 
-Both bar variables include their own colors. Remaining-second values round up to whole seconds; millisecond and elapsed/total second values keep their actual precision. The all-input estimate assumes an unchanged recipe, enough fuel, and unblocked output and is display-only.
+Both bar variables include their own colors. Remaining-second values round up to whole seconds; millisecond and elapsed/total second values keep their actual precision. Every `*_time` value joins only non-zero units from `countdown_format`; integers are not zero-padded, and a zero duration uses the second unit. The all-input estimate assumes an unchanged recipe, enough fuel, and unblocked output and is display-only.
 
 Boolean variables use the localized text in `lang/zh_CN.yml` or `lang/en_US.yml`. Economy providers display localized `金币`/`点券` or `Money`/`Points`. Append `_raw` when a condition, script, or configuration needs a stable value, for example `{offline_smelting_enabled_raw}`, `{fuel_sufficient_for_all_input_raw}`, or `{input_slot_provider_raw}`. Raw values remain lowercase `true`, `false`, `vault`, or `playerpoints`.
 

@@ -99,7 +99,7 @@ The all-input estimate assumes an unchanged recipe, enough fuel, and unblocked o
 | `fuel_all_remaining_time` | Combined fuel time formatted by `countdown_format` |
 | `fuel_sufficient_for_all_input` | Whether all fuel is sufficient, localized; append `_raw` for `true`/`false` |
 
-Both progress-bar fields return Minecraft color control codes ready for display. All remaining-second fields round up to whole seconds; millisecond fields and elapsed/total second fields retain their precision.
+Both progress-bar fields return Minecraft color control codes ready for display. All remaining-second fields round up to whole seconds; millisecond fields and elapsed/total second fields retain their precision. Every `*_time` value joins only non-zero units from `countdown_format`; integers are not zero-padded, and a zero duration uses the second unit.
 
 The all-fuel estimate applies the current fuel-efficiency multiplier to every item in all unlocked fuel slots and adds the remaining duration of the ignited fuel. `fuel_sufficient_for_all_input` returns localized no when there is no input or the current recipe cannot be estimated, while its `_raw` field returns `false`.
 

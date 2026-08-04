@@ -12,14 +12,14 @@ import java.util.stream.Collectors;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
-/** 验证 V1.0.0 默认配置、命令声明和双语资源保持同步。 */
+/** 验证发布默认配置、命令声明和双语资源保持同步。 */
 class ReleaseResourceContractTest {
     /** 验证发布配置启用五 Tick 刷新并声明当前升级版本。 */
     @Test
     void bundledConfigUsesCurrentVersionAndRefreshInterval() {
         YamlConfiguration config = load("config.yml");
 
-        assertEquals(2, config.getInt("config-version"));
+        assertEquals(3, config.getInt("config-version"));
         assertEquals(5L, config.getLong("engine-interval-ticks"));
         assertFalse(config.contains("offline-processing"));
         assertEquals("sqlite", config.getString("database.type"));
@@ -30,7 +30,10 @@ class ReleaseResourceContractTest {
         assertEquals("", config.getString("database.mysql.password"));
         assertTrue(config.getString("database.mysql.params").contains("sslMode=VERIFY_IDENTITY"));
         assertEquals("yyyy年MM月dd日 HH:mm:ss", config.getString("time_format"));
-        assertEquals("HH时mm分ss秒", config.getString("countdown_format"));
+        assertEquals("天", config.getString("countdown_format.day"));
+        assertEquals("时", config.getString("countdown_format.hour"));
+        assertEquals("分", config.getString("countdown_format.minute"));
+        assertEquals("秒", config.getString("countdown_format.second"));
     }
 
     /** 验证插件命令、别名和管理权限存在。 */

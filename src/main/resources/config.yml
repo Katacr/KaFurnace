@@ -1,5 +1,5 @@
 # 配置文件版本。发布新版配置结构时由插件开发者递增，请勿手动修改。
-config-version: 2
+config-version: 3
 
 # 语言设置：zh_CN（简体中文）或 en_US（English）。
 language: "zh_CN"
@@ -32,5 +32,10 @@ database:
 
 # 预计完成时刻使用 Java DateTimeFormatter 语法，并按服务器系统时区显示。
 time_format: "yyyy年MM月dd日 HH:mm:ss"
-# 可读时长支持 d/dd、H/HH、m/mm、s/ss；没有 d 时 H 表示累计小时。
-countdown_format: "HH时mm分ss秒"
+# 可读时长按非零的天、时、分、秒区间依次拼接；全部为零时显示秒区间的零值。
+countdown_format:
+  # 插件会自动在下列单位文本前添加不补零的整数；文本中的所有字符均按原样显示。
+  day: 天
+  hour: 时
+  minute: 分
+  second: 秒

@@ -14,7 +14,11 @@ engine-interval-ticks: 5
 checkpoint-seconds: 30
 max-settlements-per-advance: 64
 time_format: "yyyy年MM月dd日 HH:mm:ss"
-countdown_format: "HH时mm分ss秒"
+countdown_format:
+  day: 天
+  hour: 时
+  minute: 分
+  second: 秒
 ```
 
 | 配置项 | 说明 | 生效方式 |
@@ -24,7 +28,10 @@ countdown_format: "HH时mm分ss秒"
 | `checkpoint-seconds` | 完整快照定时保存间隔 | `/kf reload` |
 | `max-settlements-per-advance` | 单次推进最多结算轮数 | 重启 |
 | `time_format` | 理论完成时刻的显示格式 | `/kf reload` |
-| `countdown_format` | 可读时长变量的显示格式 | `/kf reload` |
+| `countdown_format.day` | 天数后显示的单位文本 | `/kf reload` |
+| `countdown_format.hour` | 小时数后显示的单位文本 | `/kf reload` |
+| `countdown_format.minute` | 分钟数后显示的单位文本 | `/kf reload` |
+| `countdown_format.second` | 秒数及零时长后显示的单位文本 | `/kf reload` |
 
 实际熔炼时间使用绝对时间，不使用 Tick 数量累计。
 
@@ -32,7 +39,9 @@ countdown_format: "HH时mm分ss秒"
 
 `time_format` 使用 Java `DateTimeFormatter` 格式，并按服务器系统时区输出 `{cook_all_finish_time}`。常用标记包括 `yyyy`（年）、`MM`（月）、`dd`（日）、`HH`（24 小时）、`mm`（分钟）和 `ss`（秒）。
 
-`countdown_format` 用于所有 `*_time` 可读时长变量，支持 `d`/`dd`、`H`/`HH`、`m`/`mm`、`s`/`ss`。没有 `d` 时，`H` 是累计小时；包含 `d` 时，小时在 `0..23` 内循环。单引号可把格式字母转为普通文本，两个连续单引号表示一个单引号。无效格式会阻止启动或本次 `/kf reload` 生效。
+`countdown_format` 用于所有 `*_time` 可读时长变量。插件按天、时、分、秒依次拼接，只显示数值不为 `0` 的区间；例如 `90061000` 毫秒显示为 `1天1时1分1秒`，`3600000` 毫秒只显示 `1时`，`60000` 毫秒只显示 `1分`。四个区间都为零时使用 `second` 输出 `0秒`，不会返回空文本。
+
+四个子键都是按原样显示的单位文本，不包含数值占位符或格式标记。插件自动在单位前添加十进制整数且不补前导零，例如 `hour: 时` 输出 `1时` 而不是 `01时`。配置为 `day: " days"` 时会输出 `1 days`，其中 `d`、`a`、`y`、`s` 都只是普通文字，不会被再次解析。天数累计增长，小时固定为 `0..23`，分钟和秒固定为 `0..59`。空单位会阻止启动，或拒绝本次 `/kf reload`。
 
 ## SQLite
 
@@ -67,6 +76,6 @@ database:
 
 ## 自动更新
 
-`config-version` 由插件维护，请勿手动修改。配置结构更新时，插件会先创建带结构版本和时间戳的备份，再写入新的默认配置并恢复仍受支持的用户键。
+`config-version` 由插件维护，请勿手动修改。配置结构更新时，插件会先创建带结构版本和时间戳的备份，再写入新的默认配置，并只恢复名称和节点类型都兼容的用户键。由字符串型 `countdown_format` 升级到四个单位子键时，旧字符串无法无损拆分，因此插件保留旧配置备份并采用新版单位默认值。
 
 购买、类型切换、等级和解锁价格不在主配置中，请参阅 [upgrades.yml](upgrades.md)。

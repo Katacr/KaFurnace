@@ -89,6 +89,7 @@ button:
       lore:
         - "&7[{burn_progress_bar}&7] &f{burn_remaining_percent}% &7剩余 &f{burn_remaining_time}"
         - "&7全部燃料预计可燃烧: &f{fuel_all_remaining_time}"
+        - "&7燃料是否充足: &f{fuel_sufficient_for_all_input}"
 
 state-materials:
   idle: GRAY_DYE

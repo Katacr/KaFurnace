@@ -1,5 +1,5 @@
 # KaFurnace English furnace template. Existing layouts and custom values are preserved during updates.
-# Titles accept external glyphs; cook/burn material also accepts item lists of any length.
+# Titles accept ItemsAdder/Oraxen/CraftEngine glyphs; cook/burn material also accepts item lists of any length.
 ui-version: 1
 template-locale: "en_US"
 
@@ -80,6 +80,7 @@ button:
       lore:
         - "&7[{burn_progress_bar}&7] &f{burn_remaining_percent}% &7- &f{burn_remaining_time} left"
         - "&7All fuel burn time: &f{fuel_all_remaining_time}"
+        - "&7Fuel sufficient for all input: &f{fuel_sufficient_for_all_input}"
 
 state-materials:
   idle: GRAY_DYE

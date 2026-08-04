@@ -51,8 +51,9 @@ class ChestFurnaceLayoutTest {
         assertTrue(serialized.contains("{burn_remaining_time}"));
         assertTrue(serialized.contains("{cook_all_finish_time}"));
         assertEquals(3, config.getStringList("button.P.display.lore").size());
-        assertEquals(2, config.getStringList("button.B.display.lore").size());
+        assertEquals(3, config.getStringList("button.B.display.lore").size());
         assertTrue(serialized.contains("{fuel_all_remaining_time}"));
+        assertTrue(serialized.contains("{fuel_sufficient_for_all_input}"));
     }
 
     /** 验证默认布局为原料、燃料和产物各预留六个不同位置。 */

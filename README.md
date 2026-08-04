@@ -153,7 +153,7 @@ Layout:
 
 全部燃料时间等于当前已点燃燃料的剩余时间，加上燃料槽内每件未点燃燃料的实际可燃烧时间。`{fuel_sufficient_for_all_input}` 只在存在可估算的有效原料且上述燃料时间足以覆盖全部原料剩余熔炼时间时返回本地化的“是”，其他情况返回“否”。布尔值和 `vault`/`playerpoints` 提供者名称均按语言文件显示；条件和脚本应读取自动生成的 `_raw` 变量。
 
-`time_format` 控制理论完成时刻，`countdown_format` 控制全部 `*_time` 可读时长。原有 `*_ms` 与 `*_seconds` 保持纯数字。全部完成时间假设当前配方不变、燃料持续充足且输出不阻塞，只用于展示，不参与业务结算。
+`time_format` 控制理论完成时刻；`countdown_format.day/hour/minute/second` 分别设置天、时、分、秒的字面量单位文本，整数由插件自动添加且不补前导零。全部 `*_time` 只拼接非零区间，零时长使用秒单位显示。原有 `*_ms` 与 `*_seconds` 保持纯数字。全部完成时间假设当前配方不变、燃料持续充足且输出不阻塞，只用于展示，不参与业务结算。
 
 ### PlaceholderAPI
 
@@ -173,7 +173,7 @@ plugins/KaFurnace/furnaces.db  # SQLite 模式
 libraries/                     # 所选 JDBC 驱动
 ```
 
-- `config-version` 由插件维护；配置结构更新时先创建带结构版本和时间戳的备份，再写入新的默认配置，并只恢复仍受支持的用户键；
+- `config-version` 由插件维护；配置结构更新时先创建带结构版本和时间戳的备份，再写入新的默认配置，并只恢复名称和节点类型都兼容的用户键；
 - `upgrades.yml` 更新时只补齐缺失叶子键；重载时先完整校验价格、提供者和效果倍率再应用；
 - 中英文语言文件每次加载都会补齐缺失叶子键和配置节，不覆盖已有翻译；
 - `time_format` 和 `countdown_format` 控制 UI/PAPI 时间文本，修改后通过 `/kf reload` 生效；

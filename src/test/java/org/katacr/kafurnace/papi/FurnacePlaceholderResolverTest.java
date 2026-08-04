@@ -105,7 +105,10 @@ class FurnacePlaceholderResolverTest {
                         "variables.boolean.false", "否"
                 ).getOrDefault(key, key),
                 "'year-'yyyy",
-                "HH时mm分ss秒"
+                "天",
+                "时",
+                "分",
+                "秒"
         );
         FurnacePlaceholderResolver resolver = new FurnacePlaceholderResolver(
                 ignored -> List.of(snapshot(ownerId, 1)),
@@ -118,13 +121,13 @@ class FurnacePlaceholderResolverTest {
         assertEquals("true", resolver.resolve(ownerId, "1_offline_smelting_raw", 100_000L));
         assertEquals("否", resolver.resolve(ownerId, "1_auto_output_delivery_enabled", 100_000L));
         assertEquals("false", resolver.resolve(ownerId, "1_auto_output_delivery_enabled_raw", 100_000L));
-        assertEquals("00时00分02秒", resolver.resolve(ownerId, "1_cook_remaining_time", 100_000L));
-        assertEquals("00时00分06秒", resolver.resolve(ownerId, "1_estimated_remaining_time", 100_000L));
+        assertEquals("2秒", resolver.resolve(ownerId, "1_cook_remaining_time", 100_000L));
+        assertEquals("6秒", resolver.resolve(ownerId, "1_estimated_remaining_time", 100_000L));
         assertEquals("year-1970", resolver.resolve(ownerId, "1_cook_all_finish_time", 100_000L));
 
         assertEquals("否", resolver.resolve(ownerId, "2_fuel_sufficient_for_all_input", 100_000L));
         assertEquals("false", resolver.resolve(ownerId, "2_fuel_sufficient_for_all_input_raw", 100_000L));
-        assertEquals("00时00分00秒", resolver.resolve(ownerId, "2_fuel_all_remaining_time", 100_000L));
+        assertEquals("0秒", resolver.resolve(ownerId, "2_fuel_all_remaining_time", 100_000L));
     }
 
     /** 创建带有可验证时间、进度和物品数量的一号炉快照。 */

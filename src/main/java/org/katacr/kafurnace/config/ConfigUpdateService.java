@@ -13,7 +13,7 @@ import org.katacr.kafurnace.i18n.MessageService;
 
 /** 通过版本检测、备份和用户值回写升级 KaFurnace 配置文件。 */
 public final class ConfigUpdateService {
-    private static final int CURRENT_CONFIG_VERSION = 2;
+    private static final int CURRENT_CONFIG_VERSION = 3;
     private static final String VERSION_KEY = "config-version";
 
     private final JavaPlugin plugin;
@@ -119,14 +119,32 @@ public final class ConfigUpdateService {
         updated.save(configFile);
     }
 
-    /** 把新版仍存在的用户键应用到默认配置，并设置当前版本号。 */
+    /** 把新版仍存在且节点类型兼容的用户键应用到默认配置，并设置当前版本号。 */
     static void applySupportedUserValues(YamlConfiguration updated, Map<String, Object> userValues) {
         for (Map.Entry<String, Object> entry : userValues.entrySet()) {
-            if (updated.contains(entry.getKey())) {
+            Object defaultValue = updated.get(entry.getKey());
+            if (updated.contains(entry.getKey()) && hasCompatibleType(defaultValue, entry.getValue())) {
                 updated.set(entry.getKey(), entry.getValue());
             }
         }
         updated.set(VERSION_KEY, CURRENT_CONFIG_VERSION);
+    }
+
+    /** 判断旧用户值能否安全写入新版默认节点，避免标量覆盖配置节等结构变化。 */
+    private static boolean hasCompatibleType(Object defaultValue, Object userValue) {
+        if (defaultValue instanceof String) {
+            return userValue instanceof String;
+        }
+        if (defaultValue instanceof Boolean) {
+            return userValue instanceof Boolean;
+        }
+        if (defaultValue instanceof Number) {
+            return userValue instanceof Number;
+        }
+        if (defaultValue instanceof java.util.List<?>) {
+            return userValue instanceof java.util.List<?>;
+        }
+        return false;
     }
 
     /** 更新中途失败时尽力把原始备份恢复为活动配置。 */

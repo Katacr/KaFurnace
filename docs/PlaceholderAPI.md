@@ -99,7 +99,7 @@ PAPI 中的 `state` 不使用语言文件，和 `state_id` 一样返回 `IDLE`�
 | `fuel_all_remaining_time` | 按 `countdown_format` 格式化的全部燃料时间 |
 | `fuel_sufficient_for_all_input` | 全部燃料是否充足，按当前语言显示；追加 `_raw` 返回 `true`/`false` |
 
-两个进度条字段返回可直接显示的 Minecraft 颜色控制码。所有剩余秒字段向上取整为整数；毫秒字段以及已燃烧、总时长秒字段仍保留精度。
+两个进度条字段返回可直接显示的 Minecraft 颜色控制码。所有剩余秒字段向上取整为整数；毫秒字段以及已燃烧、总时长秒字段仍保留精度。全部 `*_time` 变量只拼接 `countdown_format` 中数值非零的区间，整数不补前导零，零时长使用秒单位显示。
 
 全部燃料时间使用所有已解锁燃料槽中每件燃料的实际时长和当前燃料效率倍率计算，并加上当前已点燃燃料的剩余时间。没有原料或当前配方无法估算时，`fuel_sufficient_for_all_input` 返回当前语言中的“否”，对应 `_raw` 字段返回 `false`。
 
