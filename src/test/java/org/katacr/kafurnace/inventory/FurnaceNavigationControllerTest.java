@@ -33,7 +33,7 @@ import org.katacr.kafurnace.service.FurnaceService;
 import org.katacr.kafurnace.storage.FurnaceRepository;
 import org.katacr.kafurnace.test.BukkitTestBootstrap;
 
-/** 验证主菜单购买、升级目标选择和设备类型切换的实际点击链路。 */
+/** 验证主菜单购买、右键升级入口和设备类型切换的实际点击链路。 */
 class FurnaceNavigationControllerTest {
     /** 安装能够创建内存箱子库存的最小 Bukkit 测试服务器。 */
     @BeforeAll
@@ -70,36 +70,43 @@ class FurnaceNavigationControllerTest {
         controller.openMain(player);
         Inventory firstMain = opened.get();
         assertInstanceOf(MainMenuHolder.class, firstMain.getHolder());
-        InventoryClickEvent purchase = click(player, firstMain, mainLayout.positions('b').get(0));
+        InventoryClickEvent purchase = click(
+                player, firstMain, mainLayout.positions('b').get(0), ClickType.LEFT
+        );
         assertTrue(controller.handleClick(purchase));
         assertTrue(purchase.isCancelled());
         assertEquals(2, service.list(ownerId).size());
 
         Inventory secondMain = opened.get();
-        MainMenuHolder mainHolder = assertInstanceOf(MainMenuHolder.class, secondMain.getHolder());
-        InventoryClickEvent selectUpgrade = click(player, secondMain, mainLayout.positions('u').get(0));
-        assertTrue(controller.handleClick(selectUpgrade));
-        assertTrue(mainHolder.selectingUpgrade());
-
-        InventoryClickEvent selectFirst = click(player, secondMain, mainLayout.positions('f').get(0));
+        assertInstanceOf(MainMenuHolder.class, secondMain.getHolder());
+        InventoryClickEvent selectFirst = click(
+                player, secondMain, mainLayout.positions('f').get(0), ClickType.RIGHT
+        );
         assertTrue(controller.handleClick(selectFirst));
         Inventory upgrade = opened.get();
         assertInstanceOf(UpgradeMenuHolder.class, upgrade.getHolder());
 
-        InventoryClickEvent chooseBlast = click(player, upgrade, upgradeLayout.positions('b').get(0));
+        InventoryClickEvent chooseBlast = click(
+                player, upgrade, upgradeLayout.positions('b').get(0), ClickType.LEFT
+        );
         assertTrue(controller.handleClick(chooseBlast));
         assertEquals(FurnaceType.BLAST_FURNACE, service.list(ownerId).get(0).type());
         assertInstanceOf(MainMenuHolder.class, opened.get().getHolder());
         service.close();
     }
 
-    /** 创建指定顶部库存和原始槽位的左键事件。 */
-    private InventoryClickEvent click(Player player, Inventory top, int rawSlot) {
+    /** 创建指定顶部库存、原始槽位和点击类型的事件。 */
+    private InventoryClickEvent click(
+            Player player,
+            Inventory top,
+            int rawSlot,
+            ClickType clickType
+    ) {
         return new InventoryClickEvent(
                 view(player, top),
                 InventoryType.SlotType.CONTAINER,
                 rawSlot,
-                ClickType.LEFT,
+                clickType,
                 InventoryAction.PICKUP_ALL
         );
     }
@@ -141,6 +148,7 @@ class FurnaceNavigationControllerTest {
                 new Class<?>[]{Player.class},
                 (proxy, method, arguments) -> switch (method.getName()) {
                     case "getUniqueId" -> ownerId;
+                    case "hasPermission" -> true;
                     case "openInventory" -> {
                         if (arguments[0] instanceof Inventory inventory) {
                             opened.set(inventory);

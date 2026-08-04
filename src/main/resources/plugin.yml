@@ -9,10 +9,13 @@ softdepend:
   - PlaceholderAPI
   - Vault
   - PlayerPoints
+  - ItemsAdder
+  - Oraxen
+  - CraftEngine
 commands:
   kafurnace:
     description: 打开 KaFurnace 主菜单
-    usage: /kafurnace [help|reload|lang|ui|admin]
+    usage: /kafurnace [help|open|reload|lang|ui|admin]
     aliases: [kf]
     permission: kafurnace.use
 
@@ -20,15 +23,157 @@ permissions:
   kafurnace.use:
     description: 允许使用个人虚拟熔炉
     default: true
+  kafurnace.limit.furnaces.1:
+    description: 玩家最多可拥有 1 座熔炉
+    default: false
+  kafurnace.limit.furnaces.2:
+    description: 玩家最多可拥有 2 座熔炉
+    default: false
+  kafurnace.limit.furnaces.3:
+    description: 玩家最多可拥有 3 座熔炉
+    default: false
+  kafurnace.limit.furnaces.4:
+    description: 玩家最多可拥有 4 座熔炉
+    default: false
+  kafurnace.limit.furnaces.5:
+    description: 玩家最多可拥有 5 座熔炉
+    default: false
+  kafurnace.limit.furnaces.6:
+    description: 玩家最多可拥有 6 座熔炉
+    default: false
+  kafurnace.limit.furnaces.7:
+    description: 玩家最多可拥有 7 座熔炉
+    default: false
+  kafurnace.limit.furnaces.8:
+    description: 玩家最多可拥有 8 座熔炉
+    default: false
+  kafurnace.limit.furnaces.9:
+    description: 玩家最多可拥有 9 座熔炉
+    default: false
+  kafurnace.limit.furnaces.10:
+    description: 玩家最多可拥有 10 座熔炉
+    default: false
+  kafurnace.limit.upgrade.input_slot.1:
+    description: 原料槽等级上限为 1
+    default: false
+  kafurnace.limit.upgrade.input_slot.2:
+    description: 原料槽等级上限为 2
+    default: false
+  kafurnace.limit.upgrade.input_slot.3:
+    description: 原料槽等级上限为 3
+    default: false
+  kafurnace.limit.upgrade.input_slot.4:
+    description: 原料槽等级上限为 4
+    default: false
+  kafurnace.limit.upgrade.input_slot.5:
+    description: 原料槽等级上限为 5
+    default: false
+  kafurnace.limit.upgrade.input_slot.6:
+    description: 原料槽等级上限为 6
+    default: false
+  kafurnace.limit.upgrade.fuel_slot.1:
+    description: 燃料槽等级上限为 1
+    default: false
+  kafurnace.limit.upgrade.fuel_slot.2:
+    description: 燃料槽等级上限为 2
+    default: false
+  kafurnace.limit.upgrade.fuel_slot.3:
+    description: 燃料槽等级上限为 3
+    default: false
+  kafurnace.limit.upgrade.fuel_slot.4:
+    description: 燃料槽等级上限为 4
+    default: false
+  kafurnace.limit.upgrade.fuel_slot.5:
+    description: 燃料槽等级上限为 5
+    default: false
+  kafurnace.limit.upgrade.fuel_slot.6:
+    description: 燃料槽等级上限为 6
+    default: false
+  kafurnace.limit.upgrade.output_slot.1:
+    description: 产物槽等级上限为 1
+    default: false
+  kafurnace.limit.upgrade.output_slot.2:
+    description: 产物槽等级上限为 2
+    default: false
+  kafurnace.limit.upgrade.output_slot.3:
+    description: 产物槽等级上限为 3
+    default: false
+  kafurnace.limit.upgrade.output_slot.4:
+    description: 产物槽等级上限为 4
+    default: false
+  kafurnace.limit.upgrade.output_slot.5:
+    description: 产物槽等级上限为 5
+    default: false
+  kafurnace.limit.upgrade.output_slot.6:
+    description: 产物槽等级上限为 6
+    default: false
+  kafurnace.limit.upgrade.fuel_efficiency.1:
+    description: 燃料效率等级上限为 1
+    default: false
+  kafurnace.limit.upgrade.fuel_efficiency.2:
+    description: 燃料效率等级上限为 2
+    default: false
+  kafurnace.limit.upgrade.fuel_efficiency.3:
+    description: 燃料效率等级上限为 3
+    default: false
+  kafurnace.limit.upgrade.fuel_efficiency.4:
+    description: 燃料效率等级上限为 4
+    default: false
+  kafurnace.limit.upgrade.fuel_efficiency.5:
+    description: 燃料效率等级上限为 5
+    default: false
+  kafurnace.limit.upgrade.fuel_efficiency.6:
+    description: 燃料效率等级上限为 6
+    default: false
+  kafurnace.limit.upgrade.smelting_speed.1:
+    description: 熔炼速度等级上限为 1
+    default: false
+  kafurnace.limit.upgrade.smelting_speed.2:
+    description: 熔炼速度等级上限为 2
+    default: false
+  kafurnace.limit.upgrade.smelting_speed.3:
+    description: 熔炼速度等级上限为 3
+    default: false
+  kafurnace.limit.upgrade.smelting_speed.4:
+    description: 熔炼速度等级上限为 4
+    default: false
+  kafurnace.limit.upgrade.smelting_speed.5:
+    description: 熔炼速度等级上限为 5
+    default: false
+  kafurnace.limit.upgrade.smelting_speed.6:
+    description: 熔炼速度等级上限为 6
+    default: false
+  kafurnace.unlock.offline_smelting:
+    description: 允许购买离线熔炼能力
+    default: true
+  kafurnace.unlock.auto_output_delivery:
+    description: 允许购买自动产物配送能力
+    default: true
+  kafurnace.unlock.completion_notification:
+    description: 允许购买熔炼完成通知能力
+    default: true
+  kafurnace.type.furnace:
+    description: 允许切换为普通熔炉
+    default: true
+  kafurnace.type.blast_furnace:
+    description: 允许切换为高炉
+    default: true
+  kafurnace.type.smoker:
+    description: 允许切换为烟熏炉
+    default: true
   kafurnace.admin:
-    description: 允许初始化 UI、设置语言和重载 KaFurnace
+    description: 允许使用 KaFurnace 的全部管理功能
     default: op
     children:
       kafurnace.admin.furnace.view: true
       kafurnace.admin.furnace.modify: true
+      kafurnace.admin.furnace.open: true
   kafurnace.admin.furnace.view:
     description: 允许查看玩家虚拟熔炉的升级与解锁状态
     default: op
   kafurnace.admin.furnace.modify:
     description: 允许强制设置或重置玩家虚拟熔炉升级状态
+    default: op
+  kafurnace.admin.furnace.open:
+    description: 允许打开并操作其他玩家的虚拟熔炉
     default: op

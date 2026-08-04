@@ -31,6 +31,7 @@ import org.katacr.kafurnace.recipe.BukkitFurnaceRecipeResolver;
 import org.katacr.kafurnace.render.ChestFurnaceRenderer;
 import org.katacr.kafurnace.render.NavigationMenuRenderer;
 import org.katacr.kafurnace.render.UiTextResolver;
+import org.katacr.kafurnace.render.UiVariableFormatter;
 import org.katacr.kafurnace.platform.KaFurnaceScheduler;
 import org.katacr.kafurnace.platform.TaskHandle;
 import org.katacr.kafurnace.service.FurnaceService;
@@ -39,7 +40,7 @@ import org.katacr.kafurnace.storage.FurnaceRepository;
 import org.katacr.kafurnace.storage.MySqlFurnaceRepository;
 import org.katacr.kafurnace.upgrade.UpgradeTransactionService;
 
-/** 初始化并管理 KaFurnace V1.0.0 多熔炉系统的完整生命周期。 */
+/** 初始化并管理 KaFurnace 多熔炉系统的完整生命周期。 */
 public final class KaFurnacePlugin extends JavaPlugin {
     private static final String SQLITE_JDBC_CHECKSUM =
             "UxdNdgh7tzzCnbnAJ2b7kh/X/GUveVLzYJ4AGOPdXe0=";
@@ -62,6 +63,7 @@ public final class KaFurnacePlugin extends JavaPlugin {
     private String activeDatabaseType;
     private PapiIntegration papiIntegration;
     private UiTextResolver uiTextResolver;
+    private UiVariableFormatter variableFormatter;
     private final Set<UUID> onlineOwners = ConcurrentHashMap.newKeySet();
 
     /** 在插件启用前根据配置通过 Libby 下载并挂载所选 JDBC 运行时依赖。 */
@@ -121,6 +123,7 @@ public final class KaFurnacePlugin extends JavaPlugin {
                     getLogger()
             );
             furnaces.advanceAll(loadedAt, onlineOwners::contains);
+            variableFormatter = UiVariableFormatter.from(messages, getConfig());
             uiTextResolver = initializePlaceholderApi(fuels);
             uiConfigs = new FurnaceUiConfigService(this, messages);
             LoadedUi loadedUi = uiConfigs.loadBundle();
@@ -129,23 +132,26 @@ public final class KaFurnacePlugin extends JavaPlugin {
                     recipes,
                     fuels,
                     new ChestFurnaceRenderer(
-                            messages, loadedUi.furnace(), uiTextResolver, fuels, upgradeConfigs
+                            messages, loadedUi.furnace(), uiTextResolver, fuels, upgradeConfigs,
+                            variableFormatter
                     ),
                     messages,
                     getLogger(),
-                    scheduler
+                    scheduler,
+                    onlineOwners::contains
             );
             navigation = new FurnaceNavigationController(
                     furnaces,
                     inventories,
                     new NavigationMenuRenderer(
                             messages, loadedUi.main(), loadedUi.upgrade(), uiTextResolver, fuels,
-                            upgradeConfigs, upgradeTransactions
+                            upgradeConfigs, upgradeTransactions, variableFormatter
                     ),
                     messages,
                     scheduler,
                     upgradeTransactions
             );
+            inventories.setUpgradeOpener(navigation::openUpgrade);
 
             Bukkit.getPluginManager().registerEvents(
                     new FurnaceListener(inventories, navigation, furnaces, onlineOwners),
@@ -234,14 +240,20 @@ public final class KaFurnacePlugin extends JavaPlugin {
             if (activeDatabaseType != null && !activeDatabaseType.equals(configuredType)) {
                 getLogger().warning(messages.get("plugin.database-restart-required"));
             }
+            UiVariableFormatter reloadedVariableFormatter = UiVariableFormatter.from(messages, getConfig());
             LoadedUi loadedUi = uiConfigs.loadBundle();
             inventories.reloadRenderer(new ChestFurnaceRenderer(
-                    messages, loadedUi.furnace(), uiTextResolver, fuels, upgradeConfigs
+                    messages, loadedUi.furnace(), uiTextResolver, fuels, upgradeConfigs,
+                    reloadedVariableFormatter
             ));
             navigation.reloadRenderer(new NavigationMenuRenderer(
                     messages, loadedUi.main(), loadedUi.upgrade(), uiTextResolver, fuels,
-                    upgradeConfigs, upgradeTransactions
+                    upgradeConfigs, upgradeTransactions, reloadedVariableFormatter
             ));
+            variableFormatter = reloadedVariableFormatter;
+            if (papiIntegration != null) {
+                papiIntegration.updateVariableFormatter(reloadedVariableFormatter);
+            }
             cancel(engineTask);
             cancel(checkpointTask);
             scheduleEngine();
@@ -258,14 +270,14 @@ public final class KaFurnacePlugin extends JavaPlugin {
         long interval = Math.max(1L, getConfig().getLong("engine-interval-ticks", 5L));
         engineTask = scheduler.runGlobalTimer(interval, interval, () -> {
             long now = System.currentTimeMillis();
-            furnaces.advanceAll(now, onlineOwners::contains).forEach(snapshot -> scheduler.runPlayer(
-                    snapshot.ownerId(),
-                    player -> {
-                        inventories.refresh(snapshot);
-                        navigation.refresh(snapshot);
-                    },
-                    null
-            ));
+            furnaces.advanceAll(now, onlineOwners::contains).forEach(snapshot -> {
+                inventories.refresh(snapshot);
+                scheduler.runPlayer(
+                        snapshot.ownerId(),
+                        player -> navigation.refresh(snapshot),
+                        null
+                );
+            });
             for (UUID ownerId : Set.copyOf(onlineOwners)) {
                 scheduler.runPlayer(ownerId, inventories::processOnlineAbilities, null);
             }
@@ -325,7 +337,7 @@ public final class KaFurnacePlugin extends JavaPlugin {
         }
         try {
             papiIntegration = PapiIntegration.register(
-                    getDescription().getVersion(), furnaces, fuels, upgradeConfigs
+                    getDescription().getVersion(), furnaces, fuels, upgradeConfigs, variableFormatter
             );
             if (papiIntegration == null) {
                 getLogger().warning(messages.get("plugin.placeholderapi-registration-failed"));

@@ -10,6 +10,13 @@ inventory:
     running: "&aSmelting"
     paused_offline: "&ePaused Offline"
     blocked_output: "&cOutput Full"
+variables:
+  boolean:
+    true: "Yes"
+    false: "No"
+  provider:
+    vault: "Money"
+    playerpoints: "Points"
 command:
   player-only: "&cThis command can only be used by a player."
   no-permission: "&cYou do not have permission to perform this action."
@@ -19,11 +26,15 @@ command:
   help:
     header: "&6&lKaFurnace V{version} Help"
     open: "&e/kf &7- Open the furnace list menu"
+    open-index: "&e/kf open <1-10> &7- Open one of your furnaces by index"
     lang-view: "&e/kf lang &7- Show the current message language"
     reload: "&e/kf reload &7- Reload configuration, languages, and UI"
     lang-set: "&e/kf lang <zh_CN|en_US> &7- Set the global message language"
     ui: "&e/kf ui <zh_CN|en_US> &7- Install missing menu templates"
+    admin-open: "&e/kf admin <player|UUID> <1-10> open &7- Open and operate another player's furnace"
     admin: "&e/kf admin furnace <player|UUID> <index> <get|set|reset> ... &7- Manage furnace upgrades"
+  open:
+    usage: "&cUsage: /kf open <1-10>"
   reload:
     success: "&aKaFurnace configuration, languages, and UI have been reloaded."
     failed: "&cKaFurnace reload failed. Check the server console."
@@ -42,9 +53,8 @@ command:
     failed: "&cCould not install menu templates: {error}"
   purchase:
     success: "&aYou now own furnace #{index}."
-    max: "&cYou have reached the limit of 10 furnaces."
+    max: "&cYou have reached the furnace limit allowed by your permissions."
   upgrade:
-    select: "&eClick one of your furnaces in the main menu to select the upgrade target."
     success: "&aThe furnace type has been updated."
     not-empty: "&cRemove all input, fuel, and output, then wait for active fuel to expire before upgrading."
     same-type: "&eThat furnace already uses the selected type."
@@ -54,8 +64,9 @@ command:
     max-furnaces: "&cYou have reached the furnace limit."
     same-type: "&eThat furnace already uses the selected type; nothing was charged."
     furnace-not-empty: "&cRemove all input, fuel, and output and wait for active fuel to expire before switching type."
-    max-level: "&eThat upgrade is already at its maximum level."
+    max-level: "&eThat upgrade has reached the maximum level allowed by your permissions."
     already-unlocked: "&eThat ability is already unlocked."
+    no-permission: "&cYour current permissions do not allow this purchase, unlock, or furnace type."
     invalid-value: "&cThe level or toggle value is invalid."
     locked-slot-not-empty: "&cThe level cannot be reduced while a slot that would be locked still contains items."
     provider-unavailable: "&cThe required economy provider is unavailable; no operation was performed."
@@ -65,8 +76,10 @@ command:
   completion-notification: "&aAll valid input in furnace #{index} has finished smelting."
   admin:
     usage: "&cUsage: /kf admin furnace <player|UUID> <1-10> <get|set|reset> [property] [value]"
+    open-usage: "&cUsage: /kf admin <player|UUID> <1-10> open"
     invalid-target: "&cThe player or furnace index is invalid."
     not-found: "&cThe selected furnace does not exist for that player."
+    opened: "&aOpened furnace #{index} owned by player {player}."
     invalid-property: "&cUnknown property. Use one of the five level keys or three unlock keys."
     invalid-value: "&cLevels must be 1-6 and unlock values must be true or false."
     locked-slot-not-empty: "&cThe slot level cannot be reduced while a slot that would be locked contains items."

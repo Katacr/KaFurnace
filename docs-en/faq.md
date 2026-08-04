@@ -2,7 +2,7 @@
 
 ## Why does `/kf` not open a menu on first use?
 
-The first release does not extract UI files automatically. An administrator player must click a language template button or run:
+KaFurnace does not extract UI files automatically. An administrator player must click a language template button or run:
 
 ```text
 /kf ui en_US

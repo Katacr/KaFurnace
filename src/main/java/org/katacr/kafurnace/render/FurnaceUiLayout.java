@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.katacr.kafurnace.furnace.FurnaceState;
@@ -24,7 +23,7 @@ public final class FurnaceUiLayout {
     private final String title;
     private final Map<Character, List<Integer>> positions;
     private final Map<Character, ButtonDefinition> buttons;
-    private final Map<FurnaceState, Material> stateMaterials;
+    private final Map<FurnaceState, UiItemMaterial> stateMaterials;
 
     /** 创建经过行宽、关键字数量和按钮定义校验的不可变布局。 */
     private FurnaceUiLayout(
@@ -32,7 +31,7 @@ public final class FurnaceUiLayout {
             String title,
             Map<Character, List<Integer>> positions,
             Map<Character, ButtonDefinition> buttons,
-            Map<FurnaceState, Material> stateMaterials
+            Map<FurnaceState, UiItemMaterial> stateMaterials
     ) {
         this.inventorySize = inventorySize;
         this.title = title;
@@ -77,14 +76,28 @@ public final class FurnaceUiLayout {
             if (isStorageKey(key) && dynamic != DynamicType.NONE) {
                 throw new IllegalArgumentException("保留字符 " + key + " 不允许配置 dynamic");
             }
+            UiButtonActions actions = UiButtonActions.read(section, "button." + key);
+            if (isStorageKey(key) && !actions.isEmpty()) {
+                throw new IllegalArgumentException("保留字符 " + key + " 不允许配置 actions");
+            }
+            if (dynamic != DynamicType.NONE && !actions.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "button." + key + " 已配置 dynamic，不允许同时配置 actions"
+                );
+            }
             buttons.put(key, new ButtonDefinition(
                     key,
                     dynamic,
-                    readStyle(requiredSection(section, "display"), "button." + key + ".display")
+                    readStyle(
+                            requiredSection(section, "display"),
+                            "button." + key + ".display",
+                            dynamic
+                    ),
+                    actions
             ));
         }
 
-        Map<FurnaceState, Material> stateMaterials = readStateMaterials(
+        Map<FurnaceState, UiItemMaterial> stateMaterials = readStateMaterials(
                 requiredSection(config, "state-materials")
         );
         return new FurnaceUiLayout(
@@ -131,8 +144,18 @@ public final class FurnaceUiLayout {
         return buttons;
     }
 
-    /** 返回当前熔炉状态对应的自定义图标材质。 */
-    public Material stateMaterial(FurnaceState state) {
+    /** 返回指定槽位普通按钮的左右键动作；存储槽和动态按钮始终为空。 */
+    public UiButtonActions actionsAt(int slot) {
+        for (Map.Entry<Character, List<Integer>> entry : positions.entrySet()) {
+            if (entry.getValue().contains(slot)) {
+                return buttons.get(entry.getKey()).actions();
+            }
+        }
+        return UiButtonActions.EMPTY;
+    }
+
+    /** 返回当前熔炉状态对应的原版或外部插件图标来源。 */
+    public UiItemMaterial stateMaterial(FurnaceState state) {
         return stateMaterials.get(state);
     }
 
@@ -151,21 +174,28 @@ public final class FurnaceUiLayout {
         }
     }
 
-    /** 读取每个稳定运行状态的图标材质。 */
-    private static Map<FurnaceState, Material> readStateMaterials(ConfigurationSection root) {
-        Map<FurnaceState, Material> result = new EnumMap<>(FurnaceState.class);
+    /** 读取每个稳定运行状态的原版、空气或外部插件图标来源。 */
+    private static Map<FurnaceState, UiItemMaterial> readStateMaterials(ConfigurationSection root) {
+        Map<FurnaceState, UiItemMaterial> result = new EnumMap<>(FurnaceState.class);
         for (FurnaceState state : FurnaceState.values()) {
             String path = state.name().toLowerCase(Locale.ROOT);
-            result.put(state, readMaterial(requiredString(root, path), root.getCurrentPath() + "." + path));
+            result.put(state, UiItemMaterial.parse(
+                    requiredString(root, path),
+                    root.getCurrentPath() + "." + path
+            ));
         }
         return result;
     }
 
-    /** 读取按钮材质、数量、名称、Lore 和可选的 CustomModelData。 */
-    private static ItemStyle readStyle(ConfigurationSection section, String path) {
-        Material material = readMaterial(requiredString(section, "material"), path + ".material");
+    /** 读取按钮物品来源、数量、名称、Lore 和可选的 CustomModelData。 */
+    private static ItemStyle readStyle(
+            ConfigurationSection section,
+            String path,
+            DynamicType dynamic
+    ) {
+        List<UiItemMaterial> materials = readDisplayMaterials(section, path + ".material", dynamic);
         int amount = section.getInt("amount", 1);
-        if (amount < 1 || amount > material.getMaxStackSize()) {
+        if (amount < 1 || materials.stream().anyMatch(material -> amount > material.maxStackSize())) {
             throw new IllegalArgumentException(path + ".amount 超出材质堆叠范围");
         }
         String name = section.getString("name", " ");
@@ -173,7 +203,34 @@ public final class FurnaceUiLayout {
         Integer customModelData = section.contains("custom-model-data")
                 ? section.getInt("custom-model-data")
                 : null;
-        return new ItemStyle(material, amount, name == null ? " " : name, lore, customModelData);
+        return new ItemStyle(materials, amount, name == null ? " " : name, lore, customModelData);
+    }
+
+    /** 读取单个材质或 cook/burn 使用的任意长度非空材质列表。 */
+    private static List<UiItemMaterial> readDisplayMaterials(
+            ConfigurationSection section,
+            String path,
+            DynamicType dynamic
+    ) {
+        Object configured = section.get("material");
+        if (configured instanceof String value && !value.isBlank()) {
+            return List.of(UiItemMaterial.parse(value, path));
+        }
+        if (!(configured instanceof List<?> values) || values.isEmpty()) {
+            throw new IllegalArgumentException("缺少、为空或类型错误的配置键: " + path);
+        }
+        if (dynamic != DynamicType.COOK && dynamic != DynamicType.BURN) {
+            throw new IllegalArgumentException(path + " 仅在 dynamic 为 cook 或 burn 时允许使用列表");
+        }
+        List<UiItemMaterial> materials = new ArrayList<>(values.size());
+        for (int index = 0; index < values.size(); index++) {
+            Object value = values.get(index);
+            if (!(value instanceof String materialId) || materialId.isBlank()) {
+                throw new IllegalArgumentException(path + " 第 " + (index + 1) + " 项必须是非空字符串");
+            }
+            materials.add(UiItemMaterial.parse(materialId, path + "[" + index + "]"));
+        }
+        return List.copyOf(materials);
     }
 
     /** 读取必需的非空配置字符串。 */
@@ -192,15 +249,6 @@ public final class FurnaceUiLayout {
             throw new IllegalArgumentException("缺少配置节: " + path);
         }
         return section;
-    }
-
-    /** 将配置材质名解析为当前最低 Bukkit API 可用的物品材质。 */
-    private static Material readMaterial(String value, String path) {
-        Material material = Material.matchMaterial(value.trim().toUpperCase(Locale.ROOT));
-        if (material == null || material == Material.AIR || !material.isItem()) {
-            throw new IllegalArgumentException(path + " 包含无效材质: " + value);
-        }
-        return material;
     }
 
     /** 深复制字符槽位映射，防止外部修改布局顺序和内容。 */
@@ -231,17 +279,23 @@ public final class FurnaceUiLayout {
     }
 
     /** 保存一个 Layout 字符对应的动态类型和显示样式。 */
-    public record ButtonDefinition(char key, DynamicType dynamic, ItemStyle style) {
+    public record ButtonDefinition(
+            char key,
+            DynamicType dynamic,
+            ItemStyle style,
+            UiButtonActions actions
+    ) {
         /** 拒绝空参数，保持按钮定义完整。 */
         public ButtonDefinition {
             dynamic = Objects.requireNonNull(dynamic, "dynamic");
             style = Objects.requireNonNull(style, "style");
+            actions = Objects.requireNonNull(actions, "actions");
         }
     }
 
     /** 保存用户可配置的基础物品显示属性。 */
     public record ItemStyle(
-            Material material,
+            List<UiItemMaterial> materials,
             int amount,
             String name,
             List<String> lore,
@@ -249,9 +303,26 @@ public final class FurnaceUiLayout {
     ) {
         /** 复制 Lore 并拒绝空参数，保持样式不可变。 */
         public ItemStyle {
-            material = Objects.requireNonNull(material, "material");
+            materials = List.copyOf(Objects.requireNonNull(materials, "materials"));
+            if (materials.isEmpty()) {
+                throw new IllegalArgumentException("materials must not be empty");
+            }
             name = Objects.requireNonNull(name, "name");
             lore = List.copyOf(Objects.requireNonNull(lore, "lore"));
+        }
+
+        /** 返回单材质模式或初始化状态使用的首个图标。 */
+        public UiItemMaterial material() {
+            return materials.get(0);
+        }
+
+        /** 按零到一进度和实际列表长度等分选择对应图标。 */
+        public UiItemMaterial materialAtProgress(double progress) {
+            double clamped = Double.isFinite(progress)
+                    ? Math.max(0.0D, Math.min(1.0D, progress))
+                    : 0.0D;
+            int index = Math.min(materials.size() - 1, (int) Math.floor(clamped * materials.size()));
+            return materials.get(index);
         }
     }
 }

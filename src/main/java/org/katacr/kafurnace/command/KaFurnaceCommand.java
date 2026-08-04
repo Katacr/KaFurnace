@@ -17,6 +17,7 @@ import org.katacr.kafurnace.KaFurnacePlugin;
 import org.katacr.kafurnace.config.FurnaceUiConfigService.InstallResult;
 import org.katacr.kafurnace.i18n.MessageService;
 import org.katacr.kafurnace.inventory.FurnaceNavigationController;
+import org.katacr.kafurnace.inventory.FurnaceNavigationController.DirectOpenResult;
 import org.katacr.kafurnace.furnace.FurnaceSnapshot;
 import org.katacr.kafurnace.furnace.FurnaceUpgradeState;
 import org.katacr.kafurnace.upgrade.FurnaceUnlockType;
@@ -24,9 +25,13 @@ import org.katacr.kafurnace.upgrade.FurnaceUpgradeType;
 import org.katacr.kafurnace.upgrade.UpgradeTransactionService;
 import org.katacr.kafurnace.upgrade.UpgradeTransactionService.Result;
 
-/** 实现主菜单、帮助、语言、UI 初始化和安全重载命令。 */
+/** 实现熔炉快捷打开、主菜单、帮助、语言、管理和安全重载命令。 */
 public final class KaFurnaceCommand implements CommandExecutor, TabCompleter {
     private static final List<String> LOCALES = List.of("zh_CN", "en_US");
+    private static final List<String> FURNACE_INDICES = java.util.stream.IntStream
+            .rangeClosed(1, 10)
+            .mapToObj(Integer::toString)
+            .toList();
 
     private final KaFurnacePlugin plugin;
     private final FurnaceNavigationController navigation;
@@ -64,6 +69,7 @@ public final class KaFurnaceCommand implements CommandExecutor, TabCompleter {
         }
         switch (args[0].toLowerCase(Locale.ROOT)) {
             case "help" -> sendHelp(sender);
+            case "open" -> openFurnace(sender, args);
             case "reload" -> reload(sender);
             case "lang" -> language(sender, args);
             case "ui" -> installUi(sender, args);
@@ -75,9 +81,36 @@ public final class KaFurnaceCommand implements CommandExecutor, TabCompleter {
 
     /** 打开主菜单；UI 尚未初始化时提供权限隔离的引导。 */
     private void openMain(CommandSender sender) {
+        Player player = menuPlayer(sender);
+        if (player == null) {
+            return;
+        }
+        navigation.openMain(player);
+    }
+
+    /** 按一基稳定序号快捷打开命令发送者自己的熔炉。 */
+    private void openFurnace(CommandSender sender, String[] args) {
+        if (args.length != 2) {
+            sender.sendMessage(messages.colored("command.open.usage"));
+            return;
+        }
+        int furnaceIndex = parseFurnaceIndex(args[1]);
+        if (furnaceIndex < 1) {
+            sender.sendMessage(messages.colored("command.open.usage"));
+            return;
+        }
+        Player player = menuPlayer(sender);
+        if (player == null) {
+            return;
+        }
+        sendOpenFailure(sender, navigation.openOwnedFurnace(player, furnaceIndex), false);
+    }
+
+    /** 校验菜单只能由玩家在 UI 已初始化后打开。 */
+    private Player menuPlayer(CommandSender sender) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage(messages.colored("command.player-only"));
-            return;
+            return null;
         }
         if (!plugin.isUiInstalled()) {
             if (sender.hasPermission("kafurnace.admin")) {
@@ -85,9 +118,9 @@ public final class KaFurnaceCommand implements CommandExecutor, TabCompleter {
             } else {
                 sender.sendMessage(messages.colored("command.ui-init.waiting-admin"));
             }
-            return;
+            return null;
         }
-        navigation.openMain(player);
+        return player;
     }
 
     /** 向管理员发送两个不会覆盖现有文件的可点击模板安装按钮。 */
@@ -169,22 +202,37 @@ public final class KaFurnaceCommand implements CommandExecutor, TabCompleter {
     private void sendHelp(CommandSender sender) {
         sender.sendMessage(messages.colored("command.help.header"));
         sender.sendMessage(messages.colored("command.help.open"));
+        sender.sendMessage(messages.colored("command.help.open-index"));
         sender.sendMessage(messages.colored("command.help.lang-view"));
         if (sender.hasPermission("kafurnace.admin")) {
             sender.sendMessage(messages.colored("command.help.reload"));
             sender.sendMessage(messages.colored("command.help.lang-set"));
             sender.sendMessage(messages.colored("command.help.ui"));
+        }
+        if (hasPermission(sender, "kafurnace.admin.furnace.open")) {
+            sender.sendMessage(messages.colored("command.help.admin-open"));
+        }
+        if (hasPermission(sender, "kafurnace.admin.furnace.view")
+                || hasPermission(sender, "kafurnace.admin.furnace.modify")) {
             sender.sendMessage(messages.colored("command.help.admin"));
         }
     }
 
     /** 分派管理员熔炉状态读取、强制设置和属性重置命令。 */
     private void admin(CommandSender sender, String[] args) {
+        if (args.length > 1 && !args[1].equalsIgnoreCase("furnace")) {
+            adminOpen(sender, args);
+            return;
+        }
         if (upgrades == null || args.length < 5 || !args[1].equalsIgnoreCase("furnace")) {
             sender.sendMessage(messages.colored("command.admin.usage"));
             return;
         }
         String operation = args[4].toLowerCase(Locale.ROOT);
+        if (!operation.equals("get") && !operation.equals("set") && !operation.equals("reset")) {
+            sender.sendMessage(messages.colored("command.admin.usage"));
+            return;
+        }
         String permission = operation.equals("get")
                 ? "kafurnace.admin.furnace.view"
                 : "kafurnace.admin.furnace.modify";
@@ -213,6 +261,48 @@ public final class KaFurnaceCommand implements CommandExecutor, TabCompleter {
         String property = args[5];
         String value = operation.equals("reset") ? null : args[6];
         applyAdminChange(sender, ownerId, furnaceIndex, property, value);
+    }
+
+    /** 让具备专用权限的管理员打开任意现有玩家熔炉。 */
+    private void adminOpen(CommandSender sender, String[] args) {
+        if (args.length != 4 || !args[3].equalsIgnoreCase("open")) {
+            sender.sendMessage(messages.colored("command.admin.open-usage"));
+            return;
+        }
+        if (!requirePermission(sender, "kafurnace.admin.furnace.open")) {
+            return;
+        }
+        UUID ownerId = resolvePlayerId(args[1]);
+        int furnaceIndex = parseFurnaceIndex(args[2]);
+        if (ownerId == null || furnaceIndex < 1) {
+            sender.sendMessage(messages.colored("command.admin.invalid-target"));
+            return;
+        }
+        Player viewer = menuPlayer(sender);
+        if (viewer == null) {
+            return;
+        }
+        DirectOpenResult result = navigation.openFurnace(viewer, ownerId, furnaceIndex);
+        if (result == DirectOpenResult.SUCCESS) {
+            sender.sendMessage(messages.colored(
+                    "command.admin.opened",
+                    "player", ownerId.toString(),
+                    "index", Integer.toString(furnaceIndex)
+            ));
+            return;
+        }
+        sendOpenFailure(sender, result, true);
+    }
+
+    /** 把直接打开失败转换为玩家或管理员对应的本地化消息。 */
+    private void sendOpenFailure(CommandSender sender, DirectOpenResult result, boolean administrator) {
+        if (result == DirectOpenResult.NOT_FOUND) {
+            sender.sendMessage(messages.colored(
+                    administrator ? "command.admin.not-found" : "command.furnace-not-found"
+            ));
+        } else if (result == DirectOpenResult.PERSISTENCE_FAILED) {
+            sender.sendMessage(messages.colored("command.persistence-failed"));
+        }
     }
 
     /** 输出一座熔炉全部五类等级和三类永久能力。 */
@@ -341,11 +431,16 @@ public final class KaFurnaceCommand implements CommandExecutor, TabCompleter {
 
     /** 校验一个细分管理权限，并兼容总管理权限。 */
     private boolean requirePermission(CommandSender sender, String permission) {
-        if (sender.hasPermission(permission) || sender.hasPermission("kafurnace.admin")) {
+        if (hasPermission(sender, permission)) {
             return true;
         }
         sender.sendMessage(messages.colored("command.no-permission"));
         return false;
+    }
+
+    /** 判断发送者是否拥有细分管理权限或总管理权限。 */
+    private boolean hasPermission(CommandSender sender, String permission) {
+        return sender.hasPermission(permission) || sender.hasPermission("kafurnace.admin");
     }
 
     /** 返回权限过滤后的子命令和语言补全。 */
@@ -357,13 +452,20 @@ public final class KaFurnaceCommand implements CommandExecutor, TabCompleter {
             String[] args
     ) {
         if (args.length == 1) {
-            List<String> values = new ArrayList<>(List.of("help", "lang"));
+            List<String> values = new ArrayList<>(List.of("help", "lang", "open"));
             if (sender.hasPermission("kafurnace.admin")) {
                 values.add("reload");
                 values.add("ui");
+            }
+            if (hasPermission(sender, "kafurnace.admin.furnace.open")
+                    || hasPermission(sender, "kafurnace.admin.furnace.view")
+                    || hasPermission(sender, "kafurnace.admin.furnace.modify")) {
                 values.add("admin");
             }
             return match(values, args[0]);
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("open")) {
+            return match(FURNACE_INDICES, args[1]);
         }
         if (args.length == 2
                 && (args[0].equalsIgnoreCase("lang") || args[0].equalsIgnoreCase("ui"))
@@ -371,27 +473,61 @@ public final class KaFurnaceCommand implements CommandExecutor, TabCompleter {
             return match(LOCALES, args[1]);
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("admin")) {
-            return match(List.of("furnace"), args[1]);
+            List<String> values = new ArrayList<>();
+            if (hasPermission(sender, "kafurnace.admin.furnace.view")
+                    || hasPermission(sender, "kafurnace.admin.furnace.modify")) {
+                values.add("furnace");
+            }
+            if (hasPermission(sender, "kafurnace.admin.furnace.open")) {
+                values.addAll(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList());
+            }
+            return match(values, args[1]);
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("admin")
-                && args[1].equalsIgnoreCase("furnace")) {
+                && args[1].equalsIgnoreCase("furnace")
+                && (hasPermission(sender, "kafurnace.admin.furnace.view")
+                || hasPermission(sender, "kafurnace.admin.furnace.modify"))) {
             return match(Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[2]);
         }
-        if (args.length == 4 && args[0].equalsIgnoreCase("admin")) {
-            return match(java.util.stream.IntStream.rangeClosed(1, 10).mapToObj(Integer::toString).toList(), args[3]);
+        if (args.length == 3 && args[0].equalsIgnoreCase("admin")
+                && hasPermission(sender, "kafurnace.admin.furnace.open")) {
+            return match(FURNACE_INDICES, args[2]);
         }
-        if (args.length == 5 && args[0].equalsIgnoreCase("admin")) {
-            return match(List.of("get", "set", "reset"), args[4]);
+        if (args.length == 4 && args[0].equalsIgnoreCase("admin")
+                && args[1].equalsIgnoreCase("furnace")
+                && (hasPermission(sender, "kafurnace.admin.furnace.view")
+                || hasPermission(sender, "kafurnace.admin.furnace.modify"))) {
+            return match(FURNACE_INDICES, args[3]);
+        }
+        if (args.length == 4 && args[0].equalsIgnoreCase("admin")
+                && hasPermission(sender, "kafurnace.admin.furnace.open")) {
+            return match(List.of("open"), args[3]);
+        }
+        if (args.length == 5 && args[0].equalsIgnoreCase("admin")
+                && args[1].equalsIgnoreCase("furnace")) {
+            List<String> operations = new ArrayList<>();
+            if (hasPermission(sender, "kafurnace.admin.furnace.view")) {
+                operations.add("get");
+            }
+            if (hasPermission(sender, "kafurnace.admin.furnace.modify")) {
+                operations.add("set");
+                operations.add("reset");
+            }
+            return match(operations, args[4]);
         }
         if (args.length == 6 && args[0].equalsIgnoreCase("admin")
-                && (args[4].equalsIgnoreCase("set") || args[4].equalsIgnoreCase("reset"))) {
+                && args[1].equalsIgnoreCase("furnace")
+                && (args[4].equalsIgnoreCase("set") || args[4].equalsIgnoreCase("reset"))
+                && hasPermission(sender, "kafurnace.admin.furnace.modify")) {
             List<String> properties = new ArrayList<>();
             for (FurnaceUpgradeType type : FurnaceUpgradeType.values()) properties.add(type.configKey());
             for (FurnaceUnlockType type : FurnaceUnlockType.values()) properties.add(type.configKey());
             return match(properties, args[5]);
         }
         if (args.length == 7 && args[0].equalsIgnoreCase("admin")
-                && args[4].equalsIgnoreCase("set")) {
+                && args[1].equalsIgnoreCase("furnace")
+                && args[4].equalsIgnoreCase("set")
+                && hasPermission(sender, "kafurnace.admin.furnace.modify")) {
             return FurnaceUnlockType.parse(args[5]) == null
                     ? match(List.of("1", "2", "3", "4", "5", "6"), args[6])
                     : match(List.of("true", "false"), args[6]);

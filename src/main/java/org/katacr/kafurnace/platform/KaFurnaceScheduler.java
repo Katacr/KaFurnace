@@ -39,6 +39,20 @@ public final class KaFurnaceScheduler {
         return new TaskHandle(bukkitTask::cancel);
     }
 
+    /** 在全局执行上下文运行一次操作，供 Folia 安全派发控制台命令。 */
+    public TaskHandle runGlobal(Runnable task) {
+        Objects.requireNonNull(task, "task");
+        if (folia != null) {
+            return folia.runGlobal(plugin, task);
+        }
+        if (Bukkit.isPrimaryThread()) {
+            task.run();
+            return TaskHandle.NOOP;
+        }
+        BukkitTask bukkitTask = Bukkit.getScheduler().runTask(plugin, task);
+        return new TaskHandle(bukkitTask::cancel);
+    }
+
     /** 在指定玩家的实体线程运行一次操作，玩家已离线时执行 retired 回调。 */
     public TaskHandle runPlayer(Player player, Runnable task, Runnable retired) {
         Objects.requireNonNull(player, "player");

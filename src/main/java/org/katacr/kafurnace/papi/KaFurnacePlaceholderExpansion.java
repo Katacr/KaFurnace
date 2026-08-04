@@ -4,6 +4,7 @@ import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.OfflinePlayer;
 import org.katacr.kafurnace.furnace.FurnaceFuelRegistry;
 import org.katacr.kafurnace.furnace.FurnaceUpgradeEffects;
+import org.katacr.kafurnace.render.UiVariableFormatter;
 import org.katacr.kafurnace.service.FurnaceService;
 
 /** 向 PlaceholderAPI 注册 %kafurnace_熔炉序号_字段% 只读变量。 */
@@ -27,8 +28,24 @@ public final class KaFurnacePlaceholderExpansion extends PlaceholderExpansion {
             FurnaceFuelRegistry fuels,
             FurnaceUpgradeEffects upgradeEffects
     ) {
+        this(pluginVersion, furnaces, fuels, upgradeEffects, UiVariableFormatter.defaults());
+    }
+
+    /** 创建同时本地化标量并应用可配置时间格式的内部扩展。 */
+    public KaFurnacePlaceholderExpansion(
+            String pluginVersion,
+            FurnaceService furnaces,
+            FurnaceFuelRegistry fuels,
+            FurnaceUpgradeEffects upgradeEffects,
+            UiVariableFormatter variableFormatter
+    ) {
         this.pluginVersion = pluginVersion;
-        this.resolver = new FurnacePlaceholderResolver(furnaces::list, fuels, upgradeEffects);
+        this.resolver = new FurnacePlaceholderResolver(furnaces::list, fuels, upgradeEffects, variableFormatter);
+    }
+
+    /** 更新 PAPI 显示格式，不重新注册 expansion。 */
+    public void updateVariableFormatter(UiVariableFormatter variableFormatter) {
+        resolver.updateVariableFormatter(variableFormatter);
     }
 
     /** 返回 PlaceholderAPI 使用的变量前缀。 */

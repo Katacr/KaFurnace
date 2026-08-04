@@ -13,7 +13,7 @@ import org.katacr.kafurnace.i18n.MessageService;
 
 /** 通过版本检测、备份和用户值回写升级 KaFurnace 配置文件。 */
 public final class ConfigUpdateService {
-    private static final int CURRENT_CONFIG_VERSION = 1;
+    private static final int CURRENT_CONFIG_VERSION = 2;
     private static final String VERSION_KEY = "config-version";
 
     private final JavaPlugin plugin;

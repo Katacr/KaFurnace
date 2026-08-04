@@ -1,4 +1,5 @@
 # KaFurnace 中文熔炉界面模板。升级时保留已有布局和自定义值，并补齐缺失键。
+# title 支持 ItemsAdder/Oraxen/CraftEngine 字形；cook/burn 的 material 也支持任意长度物品列表。
 ui-version: 1
 template-locale: "zh_CN"
 
@@ -51,6 +52,8 @@ button:
         - "&7类型: &f{furnace_type_name}"
         - "&7燃料效率: &f{fuel_efficiency_level}  &7熔炼速度: &f{smelting_speed_level}"
         - "&7原料/燃料/产物槽: &f{input_slot_level}/{fuel_slot_level}/{output_slot_level}"
+        - ""
+        - "&e点击打开升级界面"
   "S":
     dynamic: state
     display:
@@ -74,8 +77,8 @@ button:
       amount: 1
       name: "&b熔炼进度"
       lore:
-        - "&7[{cook_progress_bar}&7] &f{cook_progress}% &7剩余 &f{cook_remaining_seconds} 秒"
-        - "&7全部预计剩余: &f{cook_all_remaining_seconds} 秒"
+        - "&7[{cook_progress_bar}&7] &f{cook_progress}% &7剩余 &f{cook_remaining_time}"
+        - "&7全部预计剩余: &f{cook_all_remaining_time}"
         - "&7预计完成: &f{cook_all_finish_time}"
   "B":
     dynamic: burn
@@ -84,8 +87,8 @@ button:
       amount: 1
       name: "&c燃料状态"
       lore:
-        - "&7[{burn_progress_bar}&7] &f{burn_remaining_percent}% &7剩余 &f{burn_remaining_seconds} 秒"
-        - "&7全部燃料预计可燃烧: &f{fuel_all_remaining_seconds} 秒"
+        - "&7[{burn_progress_bar}&7] &f{burn_remaining_percent}% &7剩余 &f{burn_remaining_time}"
+        - "&7全部燃料预计可燃烧: &f{fuel_all_remaining_time}"
 
 state-materials:
   idle: GRAY_DYE

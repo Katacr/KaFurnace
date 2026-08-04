@@ -11,6 +11,9 @@ public interface FoliaSchedulerAdapter {
     /** 在 Folia 全局区域线程按 Tick 周期运行任务。 */
     TaskHandle runGlobalTimer(Plugin plugin, long delayTicks, long periodTicks, Runnable task);
 
+    /** 在 Folia 全局区域线程运行一次任务。 */
+    TaskHandle runGlobal(Plugin plugin, Runnable task);
+
     /** 在指定玩家的实体线程运行一次任务。 */
     TaskHandle runPlayer(Plugin plugin, Player player, Runnable task, Runnable retired);
 

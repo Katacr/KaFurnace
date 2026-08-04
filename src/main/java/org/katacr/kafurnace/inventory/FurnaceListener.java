@@ -61,14 +61,18 @@ public final class FurnaceListener implements Listener {
     /** 玩家退出时先结算到当前绝对时间，再进入离线暂停状态。 */
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
-        onlineOwners.remove(event.getPlayer().getUniqueId());
-        furnaces.pause(event.getPlayer().getUniqueId(), System.currentTimeMillis());
+        UUID ownerId = event.getPlayer().getUniqueId();
+        onlineOwners.remove(ownerId);
+        furnaces.pause(ownerId, System.currentTimeMillis());
+        furnaces.list(ownerId).forEach(inventories::refresh);
     }
 
     /** 玩家上线时重设时间基线，避免把离线时间计入当前熔炼。 */
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
-        onlineOwners.add(event.getPlayer().getUniqueId());
-        furnaces.resume(event.getPlayer().getUniqueId(), System.currentTimeMillis());
+        UUID ownerId = event.getPlayer().getUniqueId();
+        onlineOwners.add(ownerId);
+        furnaces.resume(ownerId, System.currentTimeMillis());
+        furnaces.list(ownerId).forEach(inventories::refresh);
     }
 }

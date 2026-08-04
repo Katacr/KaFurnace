@@ -16,6 +16,7 @@ import org.katacr.kafurnace.i18n.MessageService;
 import org.katacr.kafurnace.render.NavigationUiLayout.ButtonDefinition;
 import org.katacr.kafurnace.render.NavigationUiLayout.ItemStyle;
 import org.katacr.kafurnace.config.UpgradeConfigService;
+import org.katacr.kafurnace.permission.FurnacePermissionService;
 import org.katacr.kafurnace.upgrade.FurnaceUnlockType;
 import org.katacr.kafurnace.upgrade.FurnaceUpgradeType;
 import org.katacr.kafurnace.upgrade.PaymentPrice;
@@ -31,6 +32,8 @@ public final class NavigationMenuRenderer {
     private final FurnaceFuelRegistry fuels;
     private final UpgradeConfigService upgradeConfigs;
     private final UpgradeTransactionService upgradeTransactions;
+    private final UiVariableFormatter variableFormatter;
+    private final FurnacePermissionService permissions;
 
     /** 创建不解析外部玩家变量的导航渲染器，供无玩家上下文和测试使用。 */
     public NavigationMenuRenderer(
@@ -72,6 +75,41 @@ public final class NavigationMenuRenderer {
             UpgradeConfigService upgradeConfigs,
             UpgradeTransactionService upgradeTransactions
     ) {
+        this(
+                messages, mainLayout, upgradeLayout, textResolver, fuels,
+                upgradeConfigs, upgradeTransactions, UiVariableFormatter.defaults()
+        );
+    }
+
+    /** 创建同时本地化布尔值、经济名称和时间变量的完整导航渲染器。 */
+    public NavigationMenuRenderer(
+            MessageService messages,
+            NavigationUiLayout mainLayout,
+            NavigationUiLayout upgradeLayout,
+            UiTextResolver textResolver,
+            FurnaceFuelRegistry fuels,
+            UpgradeConfigService upgradeConfigs,
+            UpgradeTransactionService upgradeTransactions,
+            UiVariableFormatter variableFormatter
+    ) {
+        this(
+                messages, mainLayout, upgradeLayout, textResolver, fuels,
+                upgradeConfigs, upgradeTransactions, variableFormatter, new FurnacePermissionService()
+        );
+    }
+
+    /** 创建能够显示并执行玩家权限上限的完整导航渲染器。 */
+    public NavigationMenuRenderer(
+            MessageService messages,
+            NavigationUiLayout mainLayout,
+            NavigationUiLayout upgradeLayout,
+            UiTextResolver textResolver,
+            FurnaceFuelRegistry fuels,
+            UpgradeConfigService upgradeConfigs,
+            UpgradeTransactionService upgradeTransactions,
+            UiVariableFormatter variableFormatter,
+            FurnacePermissionService permissions
+    ) {
         this.messages = messages;
         this.mainLayout = mainLayout;
         this.upgradeLayout = upgradeLayout;
@@ -79,6 +117,8 @@ public final class NavigationMenuRenderer {
         this.fuels = fuels;
         this.upgradeConfigs = upgradeConfigs;
         this.upgradeTransactions = upgradeTransactions;
+        this.variableFormatter = variableFormatter;
+        this.permissions = permissions;
     }
 
     /** 返回主菜单容量。 */
@@ -93,7 +133,7 @@ public final class NavigationMenuRenderer {
 
     /** 返回额外解析玩家 PAPI 上下文的主菜单标题。 */
     public String mainTitle(Player player, int owned, int maximum) {
-        return textResolver.resolve(player, mainLayout.title(), countVariables(owned, maximum));
+        return textResolver.resolve(player, mainLayout.title(), countVariables(player, owned, maximum));
     }
 
     /** 返回主菜单中按顺序承载熔炉列表的位置。 */
@@ -104,11 +144,6 @@ public final class NavigationMenuRenderer {
     /** 判断槽位是否为购买按钮。 */
     public boolean isPurchaseSlot(int slot) {
         return mainLayout.positions('b').contains(slot);
-    }
-
-    /** 判断槽位是否为升级入口按钮。 */
-    public boolean isUpgradeSlot(int slot) {
-        return mainLayout.positions('u').contains(slot);
     }
 
     /** 初始化并渲染主菜单的背景、操作按钮、已拥有熔炉和空位。 */
@@ -124,14 +159,14 @@ public final class NavigationMenuRenderer {
             int maximum
     ) {
         int owned = furnaces.size();
-        Map<String, String> counts = countVariables(owned, maximum);
+        Map<String, String> counts = countVariables(player, owned, maximum);
         for (ButtonDefinition button : mainLayout.buttons().values()) {
             if (button.key() == 'f') {
                 continue;
             }
             ItemStack rendered = item(player, button.style(), counts, null);
             for (int slot : mainLayout.positions(button.key())) {
-                inventory.setItem(slot, rendered.clone());
+                inventory.setItem(slot, copy(rendered));
             }
         }
 
@@ -140,7 +175,7 @@ public final class NavigationMenuRenderer {
         for (int index = 0; index < positions.size(); index++) {
             if (index < furnaces.size()) {
                 FurnaceSnapshot snapshot = furnaces.get(index);
-                Map<String, String> values = furnaceVariables(snapshot, owned, maximum);
+                Map<String, String> values = furnaceVariables(player, snapshot, owned, maximum);
                 inventory.setItem(
                         positions.get(index),
                         item(player, furnaceButton.style(), values, snapshot.type().icon())
@@ -168,7 +203,7 @@ public final class NavigationMenuRenderer {
 
     /** 返回额外解析玩家 PAPI 上下文的升级菜单标题。 */
     public String upgradeTitle(Player player, FurnaceSnapshot snapshot) {
-        return textResolver.resolve(player, upgradeLayout.title(), furnaceVariables(snapshot, 0, 0));
+        return textResolver.resolve(player, upgradeLayout.title(), furnaceVariables(player, snapshot, 0, 0));
     }
 
     /** 初始化升级菜单并显示当前熔炉信息。 */
@@ -178,11 +213,11 @@ public final class NavigationMenuRenderer {
 
     /** 使用玩家变量上下文渲染升级菜单。 */
     public void renderUpgrade(Player player, Inventory inventory, FurnaceSnapshot snapshot) {
-        Map<String, String> values = furnaceVariables(snapshot, 0, 0);
+        Map<String, String> values = furnaceVariables(player, snapshot, 0, 0);
         for (ButtonDefinition button : upgradeLayout.buttons().values()) {
             ItemStack rendered = item(player, button.style(), values, null);
             for (int slot : upgradeLayout.positions(button.key())) {
-                inventory.setItem(slot, rendered.clone());
+                inventory.setItem(slot, copy(rendered));
             }
         }
     }
@@ -206,24 +241,70 @@ public final class NavigationMenuRenderer {
         return upgradeLayout.positions('r').contains(slot);
     }
 
+    /** 解析主菜单普通按钮在本次点击中配置的内置变量和 PAPI。 */
+    public List<String> mainActions(
+            Player player,
+            int slot,
+            boolean rightClick,
+            int owned,
+            int maximum
+    ) {
+        return resolveActions(
+                player,
+                mainLayout.actionsAt(slot).forClick(rightClick),
+                countVariables(player, owned, maximum)
+        );
+    }
+
+    /** 解析升级菜单普通按钮在本次点击中配置的熔炉变量和 PAPI。 */
+    public List<String> upgradeActions(
+            Player player,
+            int slot,
+            boolean rightClick,
+            FurnaceSnapshot snapshot
+    ) {
+        return resolveActions(
+                player,
+                upgradeLayout.actionsAt(slot).forClick(rightClick),
+                furnaceVariables(player, snapshot, 0, 0)
+        );
+    }
+
     /** 创建主菜单持有数量变量。 */
-    private Map<String, String> countVariables(int owned, int maximum) {
+    private Map<String, String> countVariables(Player player, int owned, int maximum) {
         Map<String, String> values = new LinkedHashMap<>();
         values.put("owned", Integer.toString(owned));
         values.put("max", Integer.toString(maximum));
         values.put("remaining_slots", Integer.toString(Math.max(0, maximum - owned)));
         int nextIndex = owned >= maximum ? 0 : owned + 1;
         values.put("next_furnace_index", nextIndex == 0 ? "-" : Integer.toString(nextIndex));
+        values.put("furnace_purchase_allowed", Boolean.toString(nextIndex != 0 && owned < maximum));
         if (upgradeConfigs != null && nextIndex >= 2) {
             putPrice(values, "furnace_purchase", upgradeConfigs.current().furnacePrice(nextIndex));
         } else {
             putUnavailablePrice(values, "furnace_purchase");
         }
-        return values;
+        return variableFormatter.format(values);
+    }
+
+    /** 在动作执行前替换内置变量与 PAPI，同时保持命令中的原始颜色字符。 */
+    private List<String> resolveActions(
+            Player player,
+            List<String> actions,
+            Map<String, String> variables
+    ) {
+        return actions.stream()
+                .map(action -> textResolver.resolvePlaceholders(player, action, variables))
+                .toList();
     }
 
     /** 创建单座熔炉状态、类型、物品和时间变量。 */
-    private Map<String, String> furnaceVariables(FurnaceSnapshot snapshot, int owned, int maximum) {
+    private Map<String, String> furnaceVariables(
+            Player player,
+            FurnaceSnapshot snapshot,
+            int owned,
+            int maximum
+    ) {
         Map<String, String> values = new LinkedHashMap<>(FurnaceUiVariables.from(
                 snapshot,
                 messages.colored("inventory.state." + snapshot.state().name().toLowerCase(java.util.Locale.ROOT)),
@@ -233,16 +314,16 @@ public final class NavigationMenuRenderer {
                         ? org.katacr.kafurnace.furnace.FurnaceUpgradeEffects.NONE
                         : upgradeConfigs
         ));
-        values.putAll(countVariables(owned, maximum));
+        values.putAll(countVariables(player, owned, maximum));
         values.put("furnace_type_name", messages.get(
                 "inventory.type." + snapshot.type().name().toLowerCase(java.util.Locale.ROOT)
         ));
-        putUpgradeVariables(values, snapshot);
-        return values;
+        putUpgradeVariables(player, values, snapshot);
+        return variableFormatter.format(values);
     }
 
     /** 把五类等级、三类能力和三种目标类型价格写入升级菜单变量。 */
-    private void putUpgradeVariables(Map<String, String> values, FurnaceSnapshot snapshot) {
+    private void putUpgradeVariables(Player player, Map<String, String> values, FurnaceSnapshot snapshot) {
         if (upgradeConfigs == null) {
             return;
         }
@@ -250,11 +331,14 @@ public final class NavigationMenuRenderer {
         for (FurnaceUpgradeType type : FurnaceUpgradeType.values()) {
             String prefix = type.configKey();
             int current = snapshot.upgrades().level(type);
-            int next = Math.min(UpgradeSettings.MAX_LEVEL, current + 1);
+            int permissionMaximum = permissions.maxUpgradeLevel(player, type);
+            int next = Math.min(permissionMaximum, current + 1);
             values.put(prefix + "_level", Integer.toString(current));
-            values.put(prefix + "_next_level", current >= UpgradeSettings.MAX_LEVEL ? "-" : Integer.toString(next));
-            values.put(prefix + "_maxed", Boolean.toString(current >= UpgradeSettings.MAX_LEVEL));
-            if (current < UpgradeSettings.MAX_LEVEL) {
+            values.put(prefix + "_permission_max_level", Integer.toString(permissionMaximum));
+            values.put(prefix + "_allowed", Boolean.toString(current < permissionMaximum));
+            values.put(prefix + "_next_level", current >= permissionMaximum ? "-" : Integer.toString(next));
+            values.put(prefix + "_maxed", Boolean.toString(current >= permissionMaximum));
+            if (current < permissionMaximum) {
                 putPrice(values, prefix, settings.upgradeLevel(type, next).price());
             } else {
                 putUnavailablePrice(values, prefix);
@@ -263,9 +347,14 @@ public final class NavigationMenuRenderer {
         for (FurnaceUnlockType type : FurnaceUnlockType.values()) {
             String prefix = type.configKey();
             values.put(prefix + "_enabled", Boolean.toString(snapshot.upgrades().unlocked(type)));
+            values.put(prefix + "_allowed", Boolean.toString(permissions.canUnlock(player, type)));
             putPrice(values, prefix, settings.unlockPrice(type));
         }
         for (FurnaceType type : FurnaceType.values()) {
+            values.put(
+                    "type_" + type.name().toLowerCase(java.util.Locale.ROOT) + "_allowed",
+                    Boolean.toString(permissions.canSwitchType(player, type))
+            );
             putPrice(values, "type_" + type.name().toLowerCase(java.util.Locale.ROOT), settings.typePrice(type));
         }
     }
@@ -305,15 +394,23 @@ public final class NavigationMenuRenderer {
         return null;
     }
 
-    /** 按样式、变量和可选材质覆盖创建显示物品。 */
+    /** 按样式、变量和可选动态材质覆盖创建原版或外部显示物品。 */
     private ItemStack item(
             Player player,
             ItemStyle style,
             Map<String, String> replacements,
             Material materialOverride
     ) {
-        Material material = materialOverride == null ? style.material() : materialOverride;
-        ItemStack item = new ItemStack(material, style.amount());
+        ItemStack item;
+        if (materialOverride != null && style.material().acceptsMaterialOverride()) {
+            item = new ItemStack(materialOverride);
+            item.setAmount(Math.min(style.amount(), item.getMaxStackSize()));
+        } else {
+            item = style.material().create(player, style.amount());
+        }
+        if (item == null) {
+            return null;
+        }
         ItemMeta meta = item.getItemMeta();
         if (meta == null) {
             return item;
@@ -331,6 +428,11 @@ public final class NavigationMenuRenderer {
         }
         item.setItemMeta(meta);
         return item;
+    }
+
+    /** 复制可变物品并让 AIR 或不可用外部物品保持空槽。 */
+    private ItemStack copy(ItemStack item) {
+        return item == null ? null : item.clone();
     }
 
 }

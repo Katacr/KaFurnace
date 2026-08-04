@@ -10,7 +10,7 @@ KaFurnace provides personal virtual furnaces through chest menus. Input, fuel, a
 
 | Feature | Description |
 |---|---|
-| Multiple furnaces | Each player can own up to 10 independent furnaces |
+| Multiple furnaces | The system supports up to 10, with an effective per-player permission limit |
 | Three appliance types | Furnace, blast furnace, and smoker recipes are kept separate |
 | Background processing | Absolute time is used so server lag does not directly extend cooking time |
 | Virtual storage | Input, fuel, and output stay in virtual slots |
@@ -28,8 +28,9 @@ KaFurnace provides personal virtual furnaces through chest menus. Input, fuel, a
 3. Read the [Upgrade System](features/upgrades.md) and [upgrade configuration](config/upgrades.md).
 4. Read the [main configuration](config/config.md) and [Data Storage](data/storage.md).
 5. Read [UI Customization](features/ui.md).
-6. Read [PlaceholderAPI](PlaceholderAPI.md) when integrating with other plugins.
+6. Read [Permissions](perm/permissions.md) to configure group limits for furnaces, levels, abilities, and types.
+7. Read [PlaceholderAPI](PlaceholderAPI.md) when integrating with other plugins.
 
-## First release scope
+## Feature overview
 
-The first release enables furnace purchases, type switches, five level upgrades, and three permanent abilities. Every price selects Vault or PlayerPoints in `upgrades.yml`. Multiple input slots share one ordered cooking process; automatic delivery runs only while the owner is online and has inventory space.
+KaFurnace supports furnace purchases, type switches, five level upgrades, and three permanent abilities. Every price selects Vault or PlayerPoints in `upgrades.yml`. Multiple input slots share one ordered cooking process; automatic delivery runs only while the owner is online and has inventory space.

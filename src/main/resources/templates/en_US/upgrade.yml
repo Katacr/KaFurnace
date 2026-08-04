@@ -1,14 +1,15 @@
 # KaFurnace English upgrade menu template.
+# Titles accept ItemsAdder/Oraxen/CraftEngine glyphs; display.material also accepts AIR and provider-prefixed IDs.
 ui-version: 1
 template-locale: "en_US"
 
 Layout:
-  - "#########"
-  - "#n#b#s###"
-  - "#i#f#o###"
-  - "#e#v#####"
-  - "#l#a#c###"
-  - "####r####"
+  - "r#=====##"
+  - "##=nbs=##"
+  - "##=====##"
+  - "##=lac=##"
+  - "#=======#"
+  - "#=ofiev=#"
 
 title: "&8Upgrade Furnace #{furnace_index}"
 
@@ -16,6 +17,9 @@ button:
   "#":
     display:
       { material: GRAY_STAINED_GLASS_PANE, amount: 1, name: " ", lore: [] }
+  "=":
+    display:
+      { material: LIME_STAINED_GLASS_PANE, amount: 1, name: " ", lore: [] }
   "n":
     display:
       material: FURNACE
@@ -25,6 +29,7 @@ button:
         [
           "&7Processes furnace recipes",
           "&7Current: &f{furnace_type_name}",
+          "&7Permission allows: &f{type_furnace_allowed}",
           "&7Price: &f{type_furnace_price} {type_furnace_provider}",
         ]
   "b":
@@ -36,6 +41,7 @@ button:
         [
           "&7Only processes blasting recipes",
           "&7Current: &f{furnace_type_name}",
+          "&7Permission allows: &f{type_blast_furnace_allowed}",
           "&7Price: &f{type_blast_furnace_price} {type_blast_furnace_provider}",
         ]
   "s":
@@ -47,6 +53,7 @@ button:
         [
           "&7Only processes smoking recipes",
           "&7Current: &f{furnace_type_name}",
+          "&7Permission allows: &f{type_smoker_allowed}",
           "&7Price: &f{type_smoker_price} {type_smoker_provider}",
         ]
   "i":
@@ -57,8 +64,8 @@ button:
       lore:
         [
           "&7Current: &f{input_slot_level} &8-> &f{input_slot_next_level}",
+          "&7Permission limit: &f{input_slot_permission_max_level}",
           "&7Price: &f{input_slot_price} {input_slot_provider}",
-          "&7Provider available: &f{input_slot_provider_available}",
         ]
   "f":
     display:
@@ -68,8 +75,8 @@ button:
       lore:
         [
           "&7Current: &f{fuel_slot_level} &8-> &f{fuel_slot_next_level}",
+          "&7Permission limit: &f{fuel_slot_permission_max_level}",
           "&7Price: &f{fuel_slot_price} {fuel_slot_provider}",
-          "&7Provider available: &f{fuel_slot_provider_available}",
         ]
   "o":
     display:
@@ -79,8 +86,8 @@ button:
       lore:
         [
           "&7Current: &f{output_slot_level} &8-> &f{output_slot_next_level}",
+          "&7Permission limit: &f{output_slot_permission_max_level}",
           "&7Price: &f{output_slot_price} {output_slot_provider}",
-          "&7Provider available: &f{output_slot_provider_available}",
         ]
   "e":
     display:
@@ -90,7 +97,8 @@ button:
       lore:
         [
           "&7Current: &f{fuel_efficiency_level} &8-> &f{fuel_efficiency_next_level}",
-          "&7Applies to newly ignited fuel",
+          "&7Permission limit: &f{fuel_efficiency_permission_max_level}",
+          "&7Makes fuel burn longer",
           "&7Price: &f{fuel_efficiency_price} {fuel_efficiency_provider}",
         ]
   "v":
@@ -101,7 +109,8 @@ button:
       lore:
         [
           "&7Current: &f{smelting_speed_level} &8-> &f{smelting_speed_next_level}",
-          "&7Applies to newly started cycles",
+          "&7Permission limit: &f{smelting_speed_permission_max_level}",
+          "&7Increases smelting speed",
           "&7Price: &f{smelting_speed_price} {smelting_speed_provider}",
         ]
   "l":
@@ -112,6 +121,8 @@ button:
       lore:
         [
           "&7Unlocked: &f{offline_smelting_enabled}",
+          "&7Permission allows: &f{offline_smelting_allowed}",
+          "&7The furnace continues working while you are offline",
           "&7Price: &f{offline_smelting_price} {offline_smelting_provider}",
         ]
   "a":
@@ -122,6 +133,7 @@ button:
       lore:
         [
           "&7Unlocked: &f{auto_output_delivery_enabled}",
+          "&7Permission allows: &f{auto_output_delivery_allowed}",
           "&7Delivers while online when inventory has room",
           "&7Price: &f{auto_output_delivery_price} {auto_output_delivery_provider}",
         ]
@@ -133,6 +145,7 @@ button:
       lore:
         [
           "&7Unlocked: &f{completion_notification_enabled}",
+          "&7Permission allows: &f{completion_notification_allowed}",
           "&7Notifies once when all valid input completes",
           "&7Price: &f{completion_notification_price} {completion_notification_provider}",
         ]

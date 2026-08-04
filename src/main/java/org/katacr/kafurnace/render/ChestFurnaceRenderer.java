@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -24,6 +23,7 @@ public final class ChestFurnaceRenderer {
     private final UiTextResolver textResolver;
     private final FurnaceFuelRegistry fuels;
     private final FurnaceUpgradeEffects upgradeEffects;
+    private final UiVariableFormatter variableFormatter;
 
     /** 创建不解析外部玩家变量的箱子熔炉渲染器，供无玩家上下文和测试使用。 */
     public ChestFurnaceRenderer(MessageService messages, FurnaceUiLayout layout) {
@@ -57,11 +57,24 @@ public final class ChestFurnaceRenderer {
             FurnaceFuelRegistry fuels,
             FurnaceUpgradeEffects upgradeEffects
     ) {
+        this(messages, layout, textResolver, fuels, upgradeEffects, UiVariableFormatter.defaults());
+    }
+
+    /** 创建同时应用升级倍率和本地化时间格式的完整熔炉渲染器。 */
+    public ChestFurnaceRenderer(
+            MessageService messages,
+            FurnaceUiLayout layout,
+            UiTextResolver textResolver,
+            FurnaceFuelRegistry fuels,
+            FurnaceUpgradeEffects upgradeEffects,
+            UiVariableFormatter variableFormatter
+    ) {
         this.messages = messages;
         this.layout = layout;
         this.textResolver = textResolver;
         this.fuels = fuels;
         this.upgradeEffects = upgradeEffects;
+        this.variableFormatter = variableFormatter;
     }
 
     /** 返回当前 Layout 行数对应的顶部库存容量。 */
@@ -109,6 +122,29 @@ public final class ChestFurnaceRenderer {
         return layout.outputSlots();
     }
 
+    /** 判断槽位是否为动态熔炉等级信息按钮，并作为升级菜单快捷入口。 */
+    public boolean isLevelSlot(int slot) {
+        for (ButtonDefinition button : layout.buttons().values()) {
+            if (button.dynamic() == DynamicType.LEVEL && layout.positions(button.key()).contains(slot)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 解析详细熔炉普通按钮在本次点击中配置的内置变量和 PAPI。 */
+    public List<String> actions(
+            Player player,
+            int slot,
+            boolean rightClick,
+            FurnaceSnapshot snapshot
+    ) {
+        Map<String, String> replacements = variables(snapshot);
+        return layout.actionsAt(slot).forClick(rightClick).stream()
+                .map(action -> textResolver.resolvePlaceholders(player, action, replacements))
+                .toList();
+    }
+
     /** 写入普通按钮及 i/f/o 的升级预留按钮，并清空三个第一版活动槽。 */
     public void initialize(Inventory inventory) {
         initialize(null, inventory);
@@ -117,10 +153,10 @@ public final class ChestFurnaceRenderer {
     /** 使用玩家变量上下文写入普通按钮和升级预留按钮。 */
     public void initialize(Player player, Inventory inventory) {
         for (ButtonDefinition button : layout.buttons().values()) {
-            ItemStack rendered = item(player, button.style(), Map.of(), null);
+            ItemStack rendered = item(player, button.style(), Map.of(), null, 0.0D);
             List<Integer> positions = layout.positions(button.key());
             for (int index = 0; index < positions.size(); index++) {
-                inventory.setItem(positions.get(index), rendered.clone());
+                inventory.setItem(positions.get(index), copy(rendered));
             }
         }
     }
@@ -155,12 +191,23 @@ public final class ChestFurnaceRenderer {
             } else if (button.dynamic() == DynamicType.BURN) {
                 itemReplacements.put("percent", replacements.get("burn_remaining_percent"));
             }
-            Material materialOverride = button.dynamic() == DynamicType.STATE
+            UiItemMaterial materialOverride = button.dynamic() == DynamicType.STATE
                     ? layout.stateMaterial(snapshot.state())
-                    : button.dynamic() == DynamicType.LEVEL ? snapshot.type().icon() : null;
-            ItemStack rendered = item(player, button.style(), itemReplacements, materialOverride);
+                    : button.dynamic() == DynamicType.LEVEL
+                            ? UiItemMaterial.ofVanilla(snapshot.type().icon())
+                            : null;
+            double materialProgress = button.dynamic() == DynamicType.COOK
+                    ? snapshot.cookProgress()
+                    : button.dynamic() == DynamicType.BURN ? snapshot.burnProgress() : 0.0D;
+            ItemStack rendered = item(
+                    player,
+                    button.style(),
+                    itemReplacements,
+                    materialOverride,
+                    materialProgress
+            );
             for (int slot : layout.positions(button.key())) {
-                inventory.setItem(slot, rendered.clone());
+                inventory.setItem(slot, copy(rendered));
             }
         }
     }
@@ -175,11 +222,11 @@ public final class ChestFurnaceRenderer {
             ButtonDefinition lockedButton,
             Map<String, String> replacements
     ) {
-        ItemStack locked = item(player, lockedButton.style(), replacements, null);
+        ItemStack locked = item(player, lockedButton.style(), replacements, null, 0.0D);
         for (int index = 0; index < positions.size(); index++) {
             inventory.setItem(
                     positions.get(index),
-                    index < unlocked ? items.get(index) : locked.clone()
+                    index < unlocked ? copy(items.get(index)) : copy(locked)
             );
         }
     }
@@ -196,18 +243,25 @@ public final class ChestFurnaceRenderer {
         values.put("furnace_type_name", messages.get(
                 "inventory.type." + snapshot.type().name().toLowerCase(java.util.Locale.ROOT)
         ));
-        return values;
+        return variableFormatter.format(values);
     }
 
-    /** 按按钮显示样式创建物品，并解析颜色和运行时占位符。 */
+    /** 按按钮显示样式创建原版或外部物品，并解析颜色和运行时占位符。 */
     private ItemStack item(
             Player player,
             ItemStyle style,
             Map<String, String> replacements,
-            Material materialOverride
+            UiItemMaterial materialOverride,
+            double materialProgress
     ) {
-        Material material = materialOverride == null ? style.material() : materialOverride;
-        ItemStack item = new ItemStack(material, style.amount());
+        UiItemMaterial selectedMaterial = style.materialAtProgress(materialProgress);
+        if (materialOverride != null && selectedMaterial.acceptsMaterialOverride()) {
+            selectedMaterial = materialOverride;
+        }
+        ItemStack item = selectedMaterial.create(player, style.amount());
+        if (item == null) {
+            return null;
+        }
         ItemMeta meta = item.getItemMeta();
         if (meta == null) {
             return item;
@@ -225,6 +279,11 @@ public final class ChestFurnaceRenderer {
         }
         item.setItemMeta(meta);
         return item;
+    }
+
+    /** 复制可变物品并让 AIR 或不可用外部物品保持空槽。 */
+    private ItemStack copy(ItemStack item) {
+        return item == null ? null : item.clone();
     }
 
 }

@@ -5,20 +5,21 @@ Upgrade state is stored per furnace. Different furnaces owned by the same player
 ## Player workflow
 
 1. Run `/kf` to open the main menu.
-2. Click the upgrade button to enter furnace-selection mode.
-3. Click the furnace to manage and open its upgrade menu.
-4. Click an appliance type, level upgrade, or permanent ability to purchase it.
+2. Right-click the furnace to manage and open its upgrade menu directly. Alternatively, left-click it first and then click the `L` furnace-information button in the detail view.
+3. Click an appliance type, level upgrade, or permanent ability to purchase it.
 
 Players can only purchase through the menu and cannot bypass `upgrades.yml` prices with a text command. Purchase transactions are serialized per player, so rapid clicks cannot withdraw the same balance concurrently.
+
+Every transaction checks the player's furnace-count, upgrade, unlock, and target-type permissions before checking or withdrawing currency. A permission rejection never charges the player. See [Permissions](../perm/permissions.md) for every node and LuckPerms examples.
 
 ## Purchasable items
 
 | Item | Initial state | Purchase rule |
 |---|---|---|
-| Furnaces 2 through 10 | Only the first regular furnace is free | Charged using the number of the furnace being created |
-| Furnace, blast furnace, or smoker type | `FURNACE` | Charged whenever switching to a different target type |
-| Five level upgrades | Level `1` | Only the next level can be purchased, up to level `6` |
-| Three permanent abilities | Locked | Each ability is purchased once per furnace |
+| Additional furnaces | Only the first regular furnace is free | Charged by target number and cannot exceed the permission limit |
+| Furnace, blast furnace, or smoker type | `FURNACE` | Charged for a different target type when its permission allows the switch |
+| Five level upgrades | Level `1` | Buy only the next level, up to the property's permission limit and system level 6 |
+| Three permanent abilities | Locked | Each ability can be purchased once per furnace when its permission allows it |
 
 Selecting the current appliance type, an already unlocked ability, or a maxed level does not charge. A type switch also requires every input, fuel, and output slot to be empty and all active burn time to be exhausted.
 
@@ -95,4 +96,3 @@ Administrators can inspect or force state on an existing furnace owned by a targ
 ## Reload boundary
 
 `/kf reload` validates all new prices and multipliers before atomically replacing the active settings. Reload does not switch the database connection and does not rewrite active cooking or fuel durations. New prices apply to transactions started after reload completes.
-

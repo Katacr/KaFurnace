@@ -10,7 +10,7 @@ KaFurnace 使用箱子界面提供个人虚拟熔炉。原料、燃料和产物�
 
 | 功能 | 说明 |
 |---|---|
-| 多熔炉 | 每名玩家最多持有 10 座独立熔炉 |
+| 多熔炉 | 系统支持最多 10 座，并可按玩家权限设置实际数量上限 |
 | 三种设备 | 支持普通熔炉、高炉和烟熏炉，并隔离各自配方 |
 | 后台运行 | 使用绝对时间计算进度，服务器卡顿不会直接拉长熔炼时间 |
 | 虚拟存储 | 原料、燃料和产物都保存在虚拟槽位中 |
@@ -28,8 +28,9 @@ KaFurnace 使用箱子界面提供个人虚拟熔炉。原料、燃料和产物�
 3. 阅读[升级系统](features/upgrades.md)和[升级配置](config/upgrades.md)。
 4. 阅读[主配置](config/config.md)和[数据存储](data/storage.md)。
 5. 阅读[界面自定义](features/ui.md)。
-6. 需要跨插件变量时阅读 [PlaceholderAPI](PlaceholderAPI.md)。
+6. 阅读[权限](perm/permissions.md)，设置玩家组数量、等级、能力和炉型范围。
+7. 需要跨插件变量时阅读 [PlaceholderAPI](PlaceholderAPI.md)。
 
-## 首版范围
+## 功能说明
 
-首版已经启用熔炉购买、类型切换、五类等级和三类永久解锁。每项价格由 `upgrades.yml` 选择 Vault 或 PlayerPoints。不同输入槽共用一套串行熔炼进度；自动配送仅在所有者在线且背包有空间时执行。
+KaFurnace 支持熔炉购买、类型切换、五类等级和三类永久解锁。每项价格由 `upgrades.yml` 选择 Vault 或 PlayerPoints。不同输入槽共用一套串行熔炼进度；自动配送仅在所有者在线且背包有空间时执行。

@@ -1,4 +1,5 @@
 # KaFurnace English main menu template. Customize after installation at plugins/KaFurnace/ui/main.yml.
+# Titles accept ItemsAdder/Oraxen/CraftEngine glyphs; display.material also accepts AIR and provider-prefixed IDs.
 ui-version: 1
 template-locale: "en_US"
 
@@ -7,8 +8,8 @@ Layout:
   - "##fffff##"
   - "##fffff##"
   - "#########"
-  - "##u###b##"
-  - "#########"
+  - "######b##"
+  - "########T"
 
 title: "&8My Furnaces &7({owned}/{max})"
 
@@ -28,20 +29,13 @@ button:
         - "&7Output: &f{output_amount}"
         - ""
         - "&eLeft-click to open"
+        - "&dRight-click to upgrade"
     empty-display:
       material: LIGHT_GRAY_STAINED_GLASS_PANE
       amount: 1
       name: "&7Unpurchased Slot #{slot_index}"
       lore:
         - "&8Use the purchase button to add a furnace"
-  "u":
-    display:
-      material: ANVIL
-      amount: 1
-      name: "&aUpgrade Furnace"
-      lore:
-        - "&7Select one of your furnaces"
-        - "&7Choose furnace, blast furnace, or smoker"
   "b":
     display:
       material: EMERALD
@@ -50,5 +44,16 @@ button:
       lore:
         - "&7Owned: &f{owned}/{max}"
         - "&7Next: &f#{next_furnace_index}"
+        - "&7Permission allows purchase: &f{furnace_purchase_allowed}"
         - "&7Price: &f{furnace_purchase_price} {furnace_purchase_provider}"
         - "&7Provider available: &f{furnace_purchase_provider_available}"
+  "T":
+    display:
+      material: MAP
+      amount: 1
+      name: "&eBack to Main Menu"
+    actions:
+      left-click:
+        - "close" # Close the current menu
+        - "command: main" # Run a player command
+      #  - "console: menu open main %player_name%" # Console commands support PAPI placeholders

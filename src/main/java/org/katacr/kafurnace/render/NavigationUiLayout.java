@@ -4,10 +4,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -33,12 +31,13 @@ public final class NavigationUiLayout {
         this.buttons = Collections.unmodifiableMap(new LinkedHashMap<>(buttons));
     }
 
-    /** 读取要求 f/u/b 的主菜单布局，其中 f 最多提供十个列表位置。 */
+    /** 读取要求 f/b 的主菜单布局，其中 f 最多提供十个列表位置。 */
     public static NavigationUiLayout main(YamlConfiguration config) {
         NavigationUiLayout layout = parse(config);
         layout.requireCount('f', 1, 10, "熔炉列表");
-        layout.requireCount('u', 1, 54, "升级按钮");
         layout.requireCount('b', 1, 54, "购买按钮");
+        layout.rejectActions('f', "熔炉列表");
+        layout.rejectActions('b', "购买按钮");
         ButtonDefinition furnace = layout.buttons.get('f');
         if (furnace == null || furnace.emptyStyle() == null) {
             throw new IllegalArgumentException("主菜单 button.f 缺少 empty-display");
@@ -61,6 +60,9 @@ public final class NavigationUiLayout {
         layout.requireCount('l', 0, 1, "离线熔炼解锁");
         layout.requireCount('a', 0, 1, "自动配送解锁");
         layout.requireCount('c', 0, 1, "完成通知解锁");
+        for (char key : new char[]{'n', 'b', 's', 'r', 'i', 'f', 'o', 'e', 'v', 'l', 'a', 'c'}) {
+            layout.rejectActions(key, "升级功能按钮");
+        }
         return layout;
     }
 
@@ -97,7 +99,8 @@ public final class NavigationUiLayout {
             buttons.put(key, new ButtonDefinition(
                     key,
                     style,
-                    empty == null ? null : readStyle(empty, "button." + key + ".empty-display")
+                    empty == null ? null : readStyle(empty, "button." + key + ".empty-display"),
+                    UiButtonActions.read(section, "button." + key)
             ));
         }
         return new NavigationUiLayout(
@@ -147,11 +150,31 @@ public final class NavigationUiLayout {
         return definition;
     }
 
-    /** 读取一个按钮显示物品。 */
+    /** 返回指定槽位普通按钮的左右键动作；没有动作时返回空定义。 */
+    public UiButtonActions actionsAt(int slot) {
+        for (Map.Entry<Character, List<Integer>> entry : positions.entrySet()) {
+            if (entry.getValue().contains(slot)) {
+                return buttons.get(entry.getKey()).actions();
+            }
+        }
+        return UiButtonActions.EMPTY;
+    }
+
+    /** 拒绝给插件保留功能按钮附加自定义动作，避免一次点击执行两套事务。 */
+    private void rejectActions(char key, String name) {
+        ButtonDefinition button = buttons.get(key);
+        if (button != null && !button.actions().isEmpty()) {
+            throw new IllegalArgumentException("button." + key + "（" + name + "）不允许配置 actions");
+        }
+    }
+
+    /** 读取一个按钮显示物品，支持原版、空气和软依赖自定义物品来源。 */
     private static ItemStyle readStyle(ConfigurationSection section, String path) {
-        Material material = readMaterial(requiredString(section, "material"), path + ".material");
+        UiItemMaterial material = UiItemMaterial.parse(
+                requiredString(section, "material"), path + ".material"
+        );
         int amount = section.getInt("amount", 1);
-        if (amount < 1 || amount > material.getMaxStackSize()) {
+        if (amount < 1 || amount > material.maxStackSize()) {
             throw new IllegalArgumentException(path + ".amount 超出材质堆叠范围");
         }
         String name = section.getString("name", " ");
@@ -180,26 +203,23 @@ public final class NavigationUiLayout {
         return child;
     }
 
-    /** 解析可用于物品显示的 Bukkit 材质。 */
-    private static Material readMaterial(String value, String path) {
-        Material material = Material.matchMaterial(value.trim().toUpperCase(Locale.ROOT));
-        if (material == null || material == Material.AIR || !material.isItem()) {
-            throw new IllegalArgumentException(path + " 包含无效材质: " + value);
-        }
-        return material;
-    }
-
     /** 保存一个导航字符的已拥有和可选空槽样式。 */
-    public record ButtonDefinition(char key, ItemStyle style, ItemStyle emptyStyle) {
+    public record ButtonDefinition(
+            char key,
+            ItemStyle style,
+            ItemStyle emptyStyle,
+            UiButtonActions actions
+    ) {
         /** 拒绝缺失的主显示样式。 */
         public ButtonDefinition {
             style = Objects.requireNonNull(style, "style");
+            actions = Objects.requireNonNull(actions, "actions");
         }
     }
 
     /** 保存导航菜单显示物品的全部可配置属性。 */
     public record ItemStyle(
-            Material material,
+            UiItemMaterial material,
             int amount,
             String name,
             List<String> lore,

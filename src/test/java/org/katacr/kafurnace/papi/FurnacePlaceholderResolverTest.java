@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.bukkit.ChatColor;
@@ -15,7 +16,9 @@ import org.katacr.kafurnace.furnace.FuelSpec;
 import org.katacr.kafurnace.furnace.FurnaceSnapshot;
 import org.katacr.kafurnace.furnace.FurnaceState;
 import org.katacr.kafurnace.furnace.FurnaceType;
+import org.katacr.kafurnace.furnace.FurnaceUpgradeEffects;
 import org.katacr.kafurnace.furnace.FurnaceUpgradeState;
+import org.katacr.kafurnace.render.UiVariableFormatter;
 import org.katacr.kafurnace.test.BukkitTestBootstrap;
 
 /** 验证公开 PAPI 字段按玩家熔炉序号读取权威快照且具有稳定空值。 */
@@ -92,6 +95,38 @@ class FurnacePlaceholderResolverTest {
         );
     }
 
+    /** 验证 PAPI 使用本地化布尔值、可配置时间，并允许读取稳定原始值。 */
+    @Test
+    void localizesDisplayValuesAndExposesRawAliases() {
+        UUID ownerId = UUID.randomUUID();
+        UiVariableFormatter formatter = new UiVariableFormatter(
+                key -> Map.of(
+                        "variables.boolean.true", "是",
+                        "variables.boolean.false", "否"
+                ).getOrDefault(key, key),
+                "'year-'yyyy",
+                "HH时mm分ss秒"
+        );
+        FurnacePlaceholderResolver resolver = new FurnacePlaceholderResolver(
+                ignored -> List.of(snapshot(ownerId, 1)),
+                fuel -> Optional.empty(),
+                FurnaceUpgradeEffects.NONE,
+                formatter
+        );
+
+        assertEquals("是", resolver.resolve(ownerId, "1_offline_smelting", 100_000L));
+        assertEquals("true", resolver.resolve(ownerId, "1_offline_smelting_raw", 100_000L));
+        assertEquals("否", resolver.resolve(ownerId, "1_auto_output_delivery_enabled", 100_000L));
+        assertEquals("false", resolver.resolve(ownerId, "1_auto_output_delivery_enabled_raw", 100_000L));
+        assertEquals("00时00分02秒", resolver.resolve(ownerId, "1_cook_remaining_time", 100_000L));
+        assertEquals("00时00分06秒", resolver.resolve(ownerId, "1_estimated_remaining_time", 100_000L));
+        assertEquals("year-1970", resolver.resolve(ownerId, "1_cook_all_finish_time", 100_000L));
+
+        assertEquals("否", resolver.resolve(ownerId, "2_fuel_sufficient_for_all_input", 100_000L));
+        assertEquals("false", resolver.resolve(ownerId, "2_fuel_sufficient_for_all_input_raw", 100_000L));
+        assertEquals("00时00分00秒", resolver.resolve(ownerId, "2_fuel_all_remaining_time", 100_000L));
+    }
+
     /** 创建带有可验证时间、进度和物品数量的一号炉快照。 */
     private FurnaceSnapshot snapshot(UUID ownerId, int furnaceIndex) {
         return new FurnaceSnapshot(
@@ -111,7 +146,7 @@ class FurnacePlaceholderResolverTest {
                 12L,
                 FurnaceType.FURNACE,
                 furnaceIndex,
-                FurnaceUpgradeState.initial(),
+                new FurnaceUpgradeState(1, 1, 1, 1, 1, true, false, false),
                 List.of(), List.of(), List.of(),
                 0, 0L, 0L
         );

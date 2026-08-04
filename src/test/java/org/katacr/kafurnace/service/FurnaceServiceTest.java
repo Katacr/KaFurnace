@@ -345,6 +345,35 @@ class FurnaceServiceTest {
         service.close();
     }
 
+    /** 验证管理员代管物品时不会把离线且未解锁的所有者错误恢复为在线。 */
+    @Test
+    void delegatedItemMutationPreservesOfflinePause() {
+        InMemoryRepository repository = new InMemoryRepository(List.of());
+        FurnaceService service = new FurnaceService(createEngine(), repository, 0L, 10);
+        UUID ownerId = UUID.randomUUID();
+        FurnaceSnapshot furnace = service.getOrCreate(ownerId, 0L);
+        service.replaceInput(ownerId, furnace.furnaceId(), new ItemStack(Material.IRON_ORE), 0L);
+        service.replaceFuel(ownerId, furnace.furnaceId(), new ItemStack(Material.COAL), 0L);
+        service.advanceAll(1L, ignored -> false);
+        FurnaceSnapshot paused = service.snapshot(ownerId, furnace.furnaceId()).orElseThrow();
+
+        FurnaceSnapshot delegated = service.replaceInput(
+                ownerId,
+                furnace.furnaceId(),
+                0,
+                new ItemStack(Material.IRON_ORE, 2),
+                1_000L,
+                false
+        );
+
+        assertEquals(FurnaceState.PAUSED_OFFLINE, delegated.state());
+        assertEquals(2, delegated.input().getAmount());
+        assertNull(delegated.output());
+        assertEquals(paused.cookElapsedMillis(), delegated.cookElapsedMillis());
+        assertEquals(paused.burnRemainingMillis(), delegated.burnRemainingMillis());
+        service.close();
+    }
+
     /** 速度等级不改变已经推进的在途轮次，只缩短之后新开始的熔炼轮次。 */
     @Test
     void speedUpgradeAppliesOnlyToNewCycles() {

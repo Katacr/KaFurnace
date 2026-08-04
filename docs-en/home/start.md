@@ -9,11 +9,11 @@ This page covers installation, first-time menu setup, and basic verification.
 | Minecraft | Spigot/Paper 1.16.5+; Folia 1.20.1+ |
 | Java | Java 16+; the server may require a newer Java version |
 | Database | SQLite by default; MySQL 8.0+ is optional |
-| Optional plugins | PlaceholderAPI; `vault` prices need Vault plus an Economy implementation, while `playerpoints` prices need PlayerPoints |
+| Optional plugins | PlaceholderAPI, ItemsAdder, Oraxen, and CraftEngine; `vault` prices need Vault plus an Economy implementation, while `playerpoints` prices need PlayerPoints |
 
 ## Installation
 
-1. Put `KaFurnace-1.0.0.jar` in the server `plugins` folder.
+1. Put the downloaded KaFurnace JAR file in the server `plugins` folder.
 2. Start the server and wait for the JDBC dependency download to finish.
 3. Run `/kf` as an administrator player.
 4. Click the Chinese or English menu button, or run `/kf ui zh_CN` or `/kf ui en_US`.
@@ -39,3 +39,5 @@ The bundled `upgrades.yml` contains both Vault and PlayerPoints prices. Before t
 6. Open the upgrade menu and confirm that prices, provider availability, and all five upgrade categories are displayed correctly.
 
 If the plugin does not enable, check the console for JDBC download or database connection errors.
+
+ItemsAdder, Oraxen, and CraftEngine are optional UI integrations; virtual furnaces work without them. Fully restart the server after installing or removing one so the soft-dependency load order is applied. CraftEngine glyphs also require `network.intercept-packets.container: true`.

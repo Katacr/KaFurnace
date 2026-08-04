@@ -18,6 +18,7 @@ import org.katacr.kafurnace.furnace.FurnaceSnapshot;
 import org.katacr.kafurnace.furnace.FurnaceType;
 import org.katacr.kafurnace.i18n.MessageService;
 import org.katacr.kafurnace.platform.KaFurnaceScheduler;
+import org.katacr.kafurnace.permission.FurnacePermissionService;
 import org.katacr.kafurnace.render.NavigationMenuRenderer;
 import org.katacr.kafurnace.service.FurnaceService;
 import org.katacr.kafurnace.service.FurnaceService.FurnaceTypeChange;
@@ -27,13 +28,15 @@ import org.katacr.kafurnace.upgrade.FurnaceUpgradeType;
 import org.katacr.kafurnace.upgrade.UpgradeTransactionService;
 import org.katacr.kafurnace.upgrade.UpgradeTransactionService.Result;
 
-/** 控制熔炉列表、购买、升级选择和返回流程。 */
+/** 控制熔炉列表、购买、直接升级入口和升级菜单返回流程。 */
 public final class FurnaceNavigationController {
     private final FurnaceService furnaces;
     private final FurnaceInventoryController furnaceInventories;
     private final MessageService messages;
     private final KaFurnaceScheduler scheduler;
     private final UpgradeTransactionService upgrades;
+    private final FurnacePermissionService permissions;
+    private final UiActionExecutor actionExecutor;
     private final Map<UUID, InventoryHolder> sessions = new ConcurrentHashMap<>();
     private final java.util.Set<UUID> closingSessions = ConcurrentHashMap.newKeySet();
     private volatile NavigationMenuRenderer renderer;
@@ -47,12 +50,30 @@ public final class FurnaceNavigationController {
             KaFurnaceScheduler scheduler,
             UpgradeTransactionService upgrades
     ) {
+        this(
+                furnaces, furnaceInventories, renderer, messages, scheduler, upgrades,
+                new FurnacePermissionService()
+        );
+    }
+
+    /** 创建同时应用玩家数量与升级权限策略的导航控制器。 */
+    public FurnaceNavigationController(
+            FurnaceService furnaces,
+            FurnaceInventoryController furnaceInventories,
+            NavigationMenuRenderer renderer,
+            MessageService messages,
+            KaFurnaceScheduler scheduler,
+            UpgradeTransactionService upgrades,
+            FurnacePermissionService permissions
+    ) {
         this.furnaces = furnaces;
         this.furnaceInventories = furnaceInventories;
         this.renderer = renderer;
         this.messages = messages;
         this.scheduler = scheduler;
         this.upgrades = upgrades;
+        this.permissions = permissions;
+        this.actionExecutor = new UiActionExecutor(scheduler);
     }
 
     /** 创建不执行跨线程关闭的控制器，供纯单元测试使用。 */
@@ -79,7 +100,7 @@ public final class FurnaceNavigationController {
         Inventory inventory = Bukkit.createInventory(
                 holder,
                 renderer.mainSize(),
-                renderer.mainTitle(player, snapshots.size(), furnaces.maxFurnaces())
+                renderer.mainTitle(player, snapshots.size(), permissions.maxFurnaces(player))
         );
         holder.attach(inventory);
         sessions.put(player.getUniqueId(), holder);
@@ -87,8 +108,35 @@ public final class FurnaceNavigationController {
         player.openInventory(inventory);
     }
 
-    /** 打开指定熔炉的类型选择菜单。 */
-    private void openUpgrade(Player player, UUID furnaceId) {
+    /** 按稳定序号快捷打开玩家自己的熔炉，并允许免费创建第一座熔炉。 */
+    public DirectOpenResult openOwnedFurnace(Player player, int furnaceIndex) {
+        if (furnaceIndex == 1 && furnaces.list(player.getUniqueId()).isEmpty()) {
+            try {
+                furnaces.getOrCreate(player.getUniqueId(), System.currentTimeMillis());
+            } catch (FurnacePersistenceException exception) {
+                return DirectOpenResult.PERSISTENCE_FAILED;
+            }
+        }
+        return openFurnace(player, player.getUniqueId(), furnaceIndex);
+    }
+
+    /** 让授权查看者按所有者和稳定序号打开一座现有熔炉。 */
+    public DirectOpenResult openFurnace(Player viewer, UUID ownerId, int furnaceIndex) {
+        FurnaceSnapshot snapshot = furnaces.snapshotByIndex(ownerId, furnaceIndex).orElse(null);
+        if (snapshot == null) {
+            return DirectOpenResult.NOT_FOUND;
+        }
+        sessions.remove(viewer.getUniqueId());
+        try {
+            furnaceInventories.open(viewer, ownerId, snapshot.furnaceId());
+            return DirectOpenResult.SUCCESS;
+        } catch (FurnacePersistenceException exception) {
+            return DirectOpenResult.PERSISTENCE_FAILED;
+        }
+    }
+
+    /** 打开玩家指定熔炉的类型、等级和永久能力升级菜单。 */
+    public void openUpgrade(Player player, UUID furnaceId) {
         FurnaceSnapshot snapshot = furnaces.snapshot(player.getUniqueId(), furnaceId).orElse(null);
         if (snapshot == null) {
             player.sendMessage(messages.colored("command.furnace-not-found"));
@@ -121,13 +169,16 @@ public final class FurnaceNavigationController {
             return true;
         }
         int topSize = event.getView().getTopInventory().getSize();
-        if (event.getRawSlot() < 0 || event.getRawSlot() >= topSize || event.getClick() != ClickType.LEFT) {
+        if (event.getRawSlot() < 0 || event.getRawSlot() >= topSize) {
+            return true;
+        }
+        if (event.getClick() != ClickType.LEFT && event.getClick() != ClickType.RIGHT) {
             return true;
         }
         if (holder instanceof MainMenuHolder main) {
-            handleMainClick(player, main, event.getRawSlot());
+            handleMainClick(player, main, event.getRawSlot(), event.isRightClick());
         } else if (holder instanceof UpgradeMenuHolder upgrade) {
-            handleUpgradeClick(player, upgrade, event.getRawSlot());
+            handleUpgradeClick(player, upgrade, event.getRawSlot(), event.isRightClick());
         }
         return true;
     }
@@ -210,9 +261,13 @@ public final class FurnaceNavigationController {
         }
     }
 
-    /** 执行主菜单中的熔炉打开、升级目标选择或购买操作。 */
-    private void handleMainClick(Player player, MainMenuHolder holder, int slot) {
-        if (renderer.isPurchaseSlot(slot)) {
+    /** 执行主菜单中的左键打开、右键升级、购买或普通按钮动作。 */
+    private void handleMainClick(Player player, MainMenuHolder holder, int slot, boolean rightClick) {
+        if (!rightClick && renderer.isPurchaseSlot(slot)) {
+            if (furnaces.list(player.getUniqueId()).size() >= permissions.maxFurnaces(player)) {
+                player.sendMessage(messages.colored("command.transaction.max-furnaces"));
+                return;
+            }
             if (upgrades != null) {
                 Result result = upgrades.purchaseFurnace(player, System.currentTimeMillis());
                 sendTransactionResult(player, result);
@@ -237,33 +292,50 @@ public final class FurnaceNavigationController {
             openMain(player);
             return;
         }
-        if (renderer.isUpgradeSlot(slot)) {
-            holder.selectingUpgrade(true);
-            player.sendMessage(messages.colored("command.upgrade.select"));
-            return;
-        }
         UUID furnaceId = holder.furnaceAt(slot);
-        if (furnaceId == null) {
+        if (furnaceId != null) {
+            if (rightClick) {
+                openUpgrade(player, furnaceId);
+            } else {
+                sessions.remove(player.getUniqueId(), holder);
+                furnaceInventories.open(player, furnaceId);
+            }
             return;
         }
-        if (holder.selectingUpgrade()) {
-            openUpgrade(player, furnaceId);
-        } else {
-            sessions.remove(player.getUniqueId(), holder);
-            furnaceInventories.open(player, furnaceId);
-        }
+        List<FurnaceSnapshot> snapshots = furnaces.list(player.getUniqueId());
+        actionExecutor.execute(player, renderer.mainActions(
+                player,
+                slot,
+                rightClick,
+                snapshots.size(),
+                permissions.maxFurnaces(player)
+        ));
     }
 
-    /** 执行类型切换或返回主菜单操作。 */
-    private void handleUpgradeClick(Player player, UpgradeMenuHolder holder, int slot) {
-        if (renderer.isReturnSlot(slot)) {
+    /** 执行类型、升级、返回或升级菜单普通按钮动作。 */
+    private void handleUpgradeClick(
+            Player player,
+            UpgradeMenuHolder holder,
+            int slot,
+            boolean rightClick
+    ) {
+        if (!rightClick && renderer.isReturnSlot(slot)) {
             openMain(player);
             return;
         }
-        FurnaceType type = renderer.upgradeTypeAt(slot);
-        FurnaceUpgradeType upgradeType = renderer.furnaceUpgradeAt(slot);
-        FurnaceUnlockType unlockType = renderer.furnaceUnlockAt(slot);
+        FurnaceType type = rightClick ? null : renderer.upgradeTypeAt(slot);
+        FurnaceUpgradeType upgradeType = rightClick ? null : renderer.furnaceUpgradeAt(slot);
+        FurnaceUnlockType unlockType = rightClick ? null : renderer.furnaceUnlockAt(slot);
         if (type == null && upgradeType == null && unlockType == null) {
+            FurnaceSnapshot snapshot = furnaces.snapshot(
+                    player.getUniqueId(), holder.furnaceId()
+            ).orElse(null);
+            if (snapshot != null) {
+                actionExecutor.execute(
+                        player,
+                        renderer.upgradeActions(player, slot, rightClick, snapshot)
+                );
+            }
             return;
         }
         if (upgrades != null) {
@@ -294,6 +366,10 @@ public final class FurnaceNavigationController {
         if (type == null) {
             return;
         }
+        if (!permissions.canSwitchType(player, type)) {
+            player.sendMessage(messages.colored("command.transaction.no-permission"));
+            return;
+        }
         FurnaceTypeChange result;
         try {
             result = furnaces.changeType(
@@ -319,7 +395,9 @@ public final class FurnaceNavigationController {
     private void sendTransactionResult(Player player, Result result) {
         String key = "command.transaction." + result.status().name().toLowerCase(java.util.Locale.ROOT)
                 .replace('_', '-');
-        String provider = result.price() == null ? "-" : result.price().provider().configKey();
+        String provider = result.price() == null
+                ? "-"
+                : messages.get("variables.provider." + result.price().provider().configKey());
         String price = result.price() == null ? "-" : result.price().displayAmount();
         String index = result.snapshot() == null
                 ? "-"
@@ -340,7 +418,12 @@ public final class FurnaceNavigationController {
             mapping.put(slots.get(index), snapshots.get(index).furnaceId());
         }
         holder.mapFurnaces(mapping);
-        renderer.renderMain(player, holder.getInventory(), snapshots, furnaces.maxFurnaces());
+        renderer.renderMain(
+                player,
+                holder.getInventory(),
+                snapshots,
+                permissions.maxFurnaces(player)
+        );
     }
 
     /** 通过原始 holder 或当前库存实例识别导航会话。 */
@@ -357,5 +440,12 @@ public final class FurnaceNavigationController {
     private boolean ownedBy(InventoryHolder holder, UUID playerId) {
         return holder instanceof MainMenuHolder main && main.ownerId().equals(playerId)
                 || holder instanceof UpgradeMenuHolder upgrade && upgrade.ownerId().equals(playerId);
+    }
+
+    /** 表示按序号直接打开熔炉的结果。 */
+    public enum DirectOpenResult {
+        SUCCESS,
+        NOT_FOUND,
+        PERSISTENCE_FAILED
     }
 }

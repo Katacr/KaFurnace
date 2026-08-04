@@ -1,14 +1,15 @@
 # KaFurnace 中文升级菜单模板。
+# title 支持 ItemsAdder/Oraxen/CraftEngine 字形；display.material 也支持 AIR 和带插件前缀的物品 ID。
 ui-version: 1
 template-locale: "zh_CN"
 
 Layout:
-  - "#########"
-  - "#n#b#s###"
-  - "#i#f#o###"
-  - "#e#v#####"
-  - "#l#a#c###"
-  - "####r####"
+  - "r#=====##"
+  - "##=nbs=##"
+  - "##=====##"
+  - "##=lac=##" 
+  - "#=======#"
+  - "#=ofiev=#" 
 
 title: "&8升级熔炉 #{furnace_index}"
 
@@ -16,6 +17,9 @@ button:
   "#":
     display:
       { material: GRAY_STAINED_GLASS_PANE, amount: 1, name: " ", lore: [] }
+  "=":
+    display:
+      { material: LIME_STAINED_GLASS_PANE, amount: 1, name: " ", lore: [] }
   "n":
     display:
       material: FURNACE
@@ -25,6 +29,7 @@ button:
         [
           "&7处理普通熔炼配方",
           "&7当前类型: &f{furnace_type_name}",
+          "&7允许购买: &f{type_furnace_allowed}",
           "&7价格: &f{type_furnace_price} {type_furnace_provider}",
         ]
   "b":
@@ -36,6 +41,7 @@ button:
         [
           "&7只处理原版高炉配方",
           "&7当前类型: &f{furnace_type_name}",
+          "&7允许购买: &f{type_blast_furnace_allowed}",
           "&7价格: &f{type_blast_furnace_price} {type_blast_furnace_provider}",
         ]
   "s":
@@ -47,6 +53,7 @@ button:
         [
           "&7只处理原版烟熏配方",
           "&7当前类型: &f{furnace_type_name}",
+          "&7允许购买: &f{type_smoker_allowed}",
           "&7价格: &f{type_smoker_price} {type_smoker_provider}",
         ]
   "i":
@@ -57,8 +64,8 @@ button:
       lore:
         [
           "&7当前: &f{input_slot_level} &8-> &f{input_slot_next_level}",
+          "&7最高等级: &f{input_slot_permission_max_level}",
           "&7价格: &f{input_slot_price} {input_slot_provider}",
-          "&7提供者可用: &f{input_slot_provider_available}",
         ]
   "f":
     display:
@@ -68,8 +75,8 @@ button:
       lore:
         [
           "&7当前: &f{fuel_slot_level} &8-> &f{fuel_slot_next_level}",
+          "&7最高等级: &f{fuel_slot_permission_max_level}",
           "&7价格: &f{fuel_slot_price} {fuel_slot_provider}",
-          "&7提供者可用: &f{fuel_slot_provider_available}",
         ]
   "o":
     display:
@@ -79,8 +86,8 @@ button:
       lore:
         [
           "&7当前: &f{output_slot_level} &8-> &f{output_slot_next_level}",
+          "&7最高等级: &f{output_slot_permission_max_level}",
           "&7价格: &f{output_slot_price} {output_slot_provider}",
-          "&7提供者可用: &f{output_slot_provider_available}",
         ]
   "e":
     display:
@@ -90,7 +97,8 @@ button:
       lore:
         [
           "&7当前: &f{fuel_efficiency_level} &8-> &f{fuel_efficiency_next_level}",
-          "&7只影响之后点燃的燃料",
+          "&7最高等级: &f{fuel_efficiency_permission_max_level}",
+          "&7使燃料可以燃烧更久时间",
           "&7价格: &f{fuel_efficiency_price} {fuel_efficiency_provider}",
         ]
   "v":
@@ -101,7 +109,8 @@ button:
       lore:
         [
           "&7当前: &f{smelting_speed_level} &8-> &f{smelting_speed_next_level}",
-          "&7只影响之后开始的轮次",
+          "&7最高等级: &f{smelting_speed_permission_max_level}",
+          "&7可提升熔炼物品的速度",
           "&7价格: &f{smelting_speed_price} {smelting_speed_provider}",
         ]
   "l":
@@ -111,7 +120,9 @@ button:
       name: "&e离线熔炼"
       lore:
         [
-          "&7已解锁: &f{offline_smelting_enabled}",
+          "&7已购买: &f{offline_smelting_enabled}",
+          "&7允许购买: &f{offline_smelting_allowed}",
+          "&7玩家离线后熔炉仍然可以工作",
           "&7价格: &f{offline_smelting_price} {offline_smelting_provider}",
         ]
   "a":
@@ -121,8 +132,9 @@ button:
       name: "&a自动配送产物"
       lore:
         [
-          "&7已解锁: &f{auto_output_delivery_enabled}",
-          "&7在线且背包有空间时配送",
+          "&7已购买: &f{auto_output_delivery_enabled}",
+          "&7允许购买: &f{auto_output_delivery_allowed}",
+          "&7在线且背包有空间时自动配送到背包",
           "&7价格: &f{auto_output_delivery_price} {auto_output_delivery_provider}",
         ]
   "c":
@@ -132,8 +144,9 @@ button:
       name: "&d完成通知"
       lore:
         [
-          "&7已解锁: &f{completion_notification_enabled}",
-          "&7全部有效原料完成时通知一次",
+          "&7已购买: &f{completion_notification_enabled}",
+          "&7允许购买: &f{completion_notification_allowed}",
+          "&7全部有效原料完成时通知消息",
           "&7价格: &f{completion_notification_price} {completion_notification_provider}",
         ]
   "r":

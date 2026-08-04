@@ -1,4 +1,5 @@
 # KaFurnace 中文主菜单模板。安装后可在 plugins/KaFurnace/ui/main.yml 自定义。
+# title 支持 ItemsAdder/Oraxen/CraftEngine 字形；display.material 也支持 AIR 和带插件前缀的物品 ID。
 ui-version: 1
 template-locale: "zh_CN"
 
@@ -7,8 +8,8 @@ Layout:
   - "##fffff##"
   - "##fffff##"
   - "#########"
-  - "##u###b##"
-  - "#########"
+  - "######b##"
+  - "########T"
 
 title: "&8我的熔炉 &7({owned}/{max})"
 
@@ -32,20 +33,13 @@ button:
         - "&7产物: &f{output_amount}"
         - ""
         - "&e左键打开"
+        - "&d右键升级"
     empty-display:
       material: LIGHT_GRAY_STAINED_GLASS_PANE
       amount: 1
       name: "&7未购买槽位 #{slot_index}"
       lore:
         - "&8使用购买按钮增加熔炉"
-  "u":
-    display:
-      material: ANVIL
-      amount: 1
-      name: "&a升级熔炉"
-      lore:
-        - "&7选择一座已拥有熔炉"
-        - "&7切换为普通熔炉、高炉或烟熏炉"
   "b":
     display:
       material: EMERALD
@@ -54,5 +48,16 @@ button:
       lore:
         - "&7已拥有: &f{owned}/{max}"
         - "&7下一座: &f#{next_furnace_index}"
+        - "&7权限允许购买: &f{furnace_purchase_allowed}"
         - "&7价格: &f{furnace_purchase_price} {furnace_purchase_provider}"
         - "&7提供者可用: &f{furnace_purchase_provider_available}"
+  "T":
+    display:
+      material: MAP
+      amount: 1
+      name: "&e回到主菜单"
+    actions:
+      left-click:
+        - "close" # 关闭当前界面
+        - "command: main" # 执行玩家指令
+      #  - "console: menu open main %player_name%" # 支持控制台指令及 PAPI 变量

@@ -2,7 +2,9 @@
 
 ## Main menu and purchases
 
-Players run `/kf` to open their personal furnace list. Each player can own up to 10 furnaces. The first regular furnace is created for free; furnaces 2 through 10 use the target-index prices in `upgrades.yml`.
+Players run `/kf` to open their personal furnace list or `/kf open <1-10>` to open a furnace directly by stable index. The system supports up to 10 furnaces, while each player's effective limit comes from `kafurnace.limit.furnaces.<1-10>`. The first regular furnace is created for free; later furnaces use the target-index prices in `upgrades.yml`.
+
+Left-click an owned furnace in the main menu to open its detail view, or right-click it to open upgrades directly. The `L` furnace-information button in the detail view also opens upgrades for that furnace.
 
 Each price uses either `vault` or `playerpoints`. A purchase does not run when the matching soft dependency or economy service is unavailable, the balance is insufficient, or withdrawal fails. If payment succeeds but the database commit fails, KaFurnace restores the previous state and attempts a refund through the original provider. A failed refund writes a `SEVERE` audit entry for manual handling.
 
@@ -16,9 +18,13 @@ Each price uses either `vault` or `playerpoints`. A purchase does not run when t
 
 Each switch to a target type charges its `type_switch` price. Selecting the current type does not charge. All input, fuel, and output slots must be empty and active fuel must be exhausted before switching. Blast furnaces and smokers do not fall back to regular furnace recipes.
 
+`kafurnace.type.furnace`, `kafurnace.type.blast_furnace`, and `kafurnace.type.smoker` independently control whether a player may switch to each type.
+
 ## Level upgrades
 
 Each furnace stores five independent properties from level `1..6`. Level 1 is the free initial state. A configured price means the cost to reach that target level, and players can only buy one level at a time.
+
+The effective maximum for each property is independently controlled by `kafurnace.limit.upgrade.<property>.<1-6>`. Lowering permissions does not downgrade an existing level.
 
 | Property | Effect |
 |---|---|
@@ -42,6 +48,8 @@ Each ability is purchased once per furnace and cannot charge twice:
 
 Furnaces without `offline_smelting` pause while their owner is offline; unlocked furnaces continue using absolute time.
 
+Purchases require `kafurnace.unlock.offline_smelting`, `kafurnace.unlock.auto_output_delivery`, or `kafurnace.unlock.completion_notification` respectively. Lowering permissions does not revoke a purchased ability.
+
 See the [Upgrade System](upgrades.md) for menu workflow, transaction ordering, administrator controls, and reload boundaries. See [upgrades.yml](../config/upgrades.md) for price and multiplier formats.
 
 ## Virtual items and time
@@ -52,4 +60,4 @@ Cooking uses system absolute time. Ticks only trigger advancement and menu refre
 
 ## Fuel coverage
 
-KaFurnace accepts every fuel declared by the current server API through `Material.isFuel()`, including wooden slabs, stairs, crafting tables, wooden tools, and lava buckets. Common fuels use vanilla category durations. A future fuel whose exact duration is not exposed by the API uses a conservative category baseline. A lava bucket returns an empty bucket after burning.
+KaFurnace accepts every fuel declared by the server API through `Material.isFuel()`, including wooden slabs, stairs, crafting tables, wooden tools, and lava buckets. Common fuels use vanilla category durations. A fuel whose exact duration is not exposed by the API uses a conservative category baseline. A lava bucket returns an empty bucket after burning.

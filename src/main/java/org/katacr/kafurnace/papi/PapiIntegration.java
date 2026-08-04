@@ -4,6 +4,7 @@ import me.clip.placeholderapi.PlaceholderAPI;
 import org.katacr.kafurnace.furnace.FurnaceFuelRegistry;
 import org.katacr.kafurnace.furnace.FurnaceUpgradeEffects;
 import org.katacr.kafurnace.render.UiTextResolver;
+import org.katacr.kafurnace.render.UiVariableFormatter;
 import org.katacr.kafurnace.service.FurnaceService;
 
 /** 隔离仅在 PlaceholderAPI 已启用时才允许加载的可选依赖代码。 */
@@ -31,13 +32,30 @@ public final class PapiIntegration {
             FurnaceFuelRegistry fuels,
             FurnaceUpgradeEffects upgradeEffects
     ) {
+        return register(pluginVersion, furnaces, fuels, upgradeEffects, UiVariableFormatter.defaults());
+    }
+
+    /** 注册同时本地化标量并应用可配置时间格式的 KaFurnace 内部扩展。 */
+    public static PapiIntegration register(
+            String pluginVersion,
+            FurnaceService furnaces,
+            FurnaceFuelRegistry fuels,
+            FurnaceUpgradeEffects upgradeEffects,
+            UiVariableFormatter variableFormatter
+    ) {
         KaFurnacePlaceholderExpansion expansion = new KaFurnacePlaceholderExpansion(
                 pluginVersion,
                 furnaces,
                 fuels,
-                upgradeEffects
+                upgradeEffects,
+                variableFormatter
         );
         return expansion.register() ? new PapiIntegration(expansion) : null;
+    }
+
+    /** 更新已注册扩展的语言和时间显示格式。 */
+    public void updateVariableFormatter(UiVariableFormatter variableFormatter) {
+        expansion.updateVariableFormatter(variableFormatter);
     }
 
     /** 创建把 UI 文本交给 PlaceholderAPI 处理的玩家变量解析器。 */

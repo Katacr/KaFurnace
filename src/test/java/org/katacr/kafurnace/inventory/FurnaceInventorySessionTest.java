@@ -66,6 +66,27 @@ class FurnaceInventorySessionTest {
         ));
     }
 
+    /** 验证管理员代开会话只允许登记的查看者匹配，所有者 UUID 不能冒用该界面。 */
+    @Test
+    void delegatedSessionSeparatesViewerFromOwner() {
+        UUID viewerId = UUID.randomUUID();
+        UUID ownerId = UUID.randomUUID();
+        VirtualFurnaceHolder holder = new VirtualFurnaceHolder(
+                viewerId, ownerId, UUID.randomUUID()
+        );
+        Inventory inventory = inventoryWithHolder(holder);
+        holder.attach(inventory);
+
+        assertSame(holder, FurnaceInventoryController.resolveHolder(
+                inventory, viewerId, Map.of(viewerId, holder)
+        ).orElseThrow());
+        assertTrue(FurnaceInventoryController.resolveHolder(
+                inventory, ownerId, Map.of(viewerId, holder)
+        ).isEmpty());
+        assertEquals(viewerId, holder.viewerId());
+        assertEquals(ownerId, holder.ownerId());
+    }
+
     /** 验证点击与拖拽监听器会收到先前已取消的 KaFurnace 事件。 */
     @Test
     void inventoryHandlersReceivePreviouslyCancelledEvents() throws NoSuchMethodException {

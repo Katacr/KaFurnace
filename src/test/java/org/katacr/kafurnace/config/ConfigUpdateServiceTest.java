@@ -21,19 +21,23 @@ class ConfigUpdateServiceTest {
                 removed-setting: true
                 """);
         YamlConfiguration newConfig = load("""
-                config-version: 1
+                config-version: 2
                 language: zh_CN
                 engine-interval-ticks: 5
                 checkpoint-seconds: 30
+                time_format: yyyy-MM-dd HH:mm:ss
+                countdown_format: HH:mm:ss
                 """);
 
         Map<String, Object> userValues = ConfigUpdateService.extractUserValues(oldConfig);
         ConfigUpdateService.applySupportedUserValues(newConfig, userValues);
 
-        assertEquals(1, newConfig.getInt("config-version"));
+        assertEquals(2, newConfig.getInt("config-version"));
         assertEquals("en_US", newConfig.getString("language"));
         assertEquals(10, newConfig.getInt("engine-interval-ticks"));
         assertEquals(30, newConfig.getInt("checkpoint-seconds"));
+        assertEquals("yyyy-MM-dd HH:mm:ss", newConfig.getString("time_format"));
+        assertEquals("HH:mm:ss", newConfig.getString("countdown_format"));
         assertFalse(newConfig.contains("removed-setting"));
     }
 

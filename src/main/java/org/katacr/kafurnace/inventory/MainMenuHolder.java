@@ -11,7 +11,6 @@ public final class MainMenuHolder implements InventoryHolder {
     private final UUID ownerId;
     private final Map<Integer, UUID> furnaceIdsBySlot = new LinkedHashMap<>();
     private Inventory inventory;
-    private boolean selectingUpgrade;
 
     /** 创建尚未绑定 Bukkit Inventory 的玩家主菜单标记。 */
     public MainMenuHolder(UUID ownerId) {
@@ -40,16 +39,6 @@ public final class MainMenuHolder implements InventoryHolder {
     /** 返回指定槽位当前显示的熔炉 ID。 */
     public UUID furnaceAt(int slot) {
         return furnaceIdsBySlot.get(slot);
-    }
-
-    /** 返回是否正在等待玩家选择要升级的熔炉。 */
-    public boolean selectingUpgrade() {
-        return selectingUpgrade;
-    }
-
-    /** 切换等待升级目标的交互状态。 */
-    public void selectingUpgrade(boolean selectingUpgrade) {
-        this.selectingUpgrade = selectingUpgrade;
     }
 
     /** 返回与持有者绑定的库存。 */

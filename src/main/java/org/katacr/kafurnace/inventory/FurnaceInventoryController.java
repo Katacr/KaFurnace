@@ -7,6 +7,8 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -37,6 +39,8 @@ public final class FurnaceInventoryController {
     private final MessageService messages;
     private final Logger logger;
     private final KaFurnaceScheduler scheduler;
+    private final Predicate<UUID> ownerOnline;
+    private final UiActionExecutor actionExecutor;
     private volatile List<Integer> inputSlots;
     private volatile List<Integer> fuelSlots;
     private volatile List<Integer> outputSlots;
@@ -44,6 +48,7 @@ public final class FurnaceInventoryController {
     private final Map<UUID, TaskHandle> guardTasks = new ConcurrentHashMap<>();
     private final Map<UUID, Long> persistenceWarnings = new ConcurrentHashMap<>();
     private final java.util.Set<UUID> closingSessions = ConcurrentHashMap.newKeySet();
+    private volatile BiConsumer<Player, UUID> upgradeOpener;
 
     /** 创建连接领域服务、物品校验器和进度渲染器的库存控制器。 */
     public FurnaceInventoryController(
@@ -53,7 +58,8 @@ public final class FurnaceInventoryController {
             ChestFurnaceRenderer renderer,
             MessageService messages,
             Logger logger,
-            KaFurnaceScheduler scheduler
+            KaFurnaceScheduler scheduler,
+            Predicate<UUID> ownerOnline
     ) {
         this.furnaces = furnaces;
         this.recipes = recipes;
@@ -62,9 +68,16 @@ public final class FurnaceInventoryController {
         this.messages = messages;
         this.logger = logger;
         this.scheduler = scheduler;
+        this.ownerOnline = ownerOnline;
+        this.actionExecutor = new UiActionExecutor(scheduler);
         this.inputSlots = renderer.inputSlots();
         this.fuelSlots = renderer.fuelSlots();
         this.outputSlots = renderer.outputSlots();
+    }
+
+    /** 注册详细熔炉等级按钮使用的升级菜单打开回调。 */
+    public void setUpgradeOpener(BiConsumer<Player, UUID> upgradeOpener) {
+        this.upgradeOpener = java.util.Objects.requireNonNull(upgradeOpener, "upgradeOpener");
     }
 
     /** 为玩家打开或重新创建其个人可配置箱子熔炉视图。 */
@@ -76,17 +89,24 @@ public final class FurnaceInventoryController {
 
     /** 按 ID 打开属于玩家的指定虚拟熔炉。 */
     public void open(Player player, UUID furnaceId) {
-        FurnaceSnapshot snapshot = furnaces.settleOnline(
-                player.getUniqueId(), furnaceId, System.currentTimeMillis()
+        open(player, player.getUniqueId(), furnaceId);
+    }
+
+    /** 按指定所有者和查看者打开虚拟熔炉，供管理员代开使用。 */
+    public void open(Player viewer, UUID ownerId, UUID furnaceId) {
+        FurnaceSnapshot snapshot = furnaces.settle(
+                ownerId, furnaceId, System.currentTimeMillis(), ownerOnline.test(ownerId)
         );
-        open(player, snapshot);
+        open(viewer, snapshot);
     }
 
     /** 使用同一权威快照创建并打开箱子熔炉视图。 */
     private void open(Player player, FurnaceSnapshot snapshot) {
         cancelGuard(player.getUniqueId());
         closingSessions.remove(player.getUniqueId());
-        VirtualFurnaceHolder holder = new VirtualFurnaceHolder(snapshot.ownerId(), snapshot.furnaceId());
+        VirtualFurnaceHolder holder = new VirtualFurnaceHolder(
+                player.getUniqueId(), snapshot.ownerId(), snapshot.furnaceId()
+        );
         Inventory inventory = Bukkit.createInventory(
                 holder,
                 renderer.inventorySize(),
@@ -128,7 +148,7 @@ public final class FurnaceInventoryController {
             event.setCancelled(true);
             return true;
         }
-        if (!holder.ownerId().equals(player.getUniqueId())) {
+        if (!holder.viewerId().equals(player.getUniqueId())) {
             event.setCancelled(true);
             return true;
         }
@@ -160,7 +180,28 @@ public final class FurnaceInventoryController {
             return true;
         }
         FurnaceSnapshot snapshot = furnaces.snapshot(holder.ownerId(), holder.furnaceId()).orElse(null);
-        StorageSlot storage = snapshot == null ? null : storageSlot(event.getRawSlot(), snapshot);
+        if (snapshot == null) {
+            return true;
+        }
+        if (renderer.isLevelSlot(event.getRawSlot())
+                && holder.ownerId().equals(player.getUniqueId())) {
+            BiConsumer<Player, UUID> opener = upgradeOpener;
+            if (opener != null) {
+                opener.accept(player, holder.furnaceId());
+            }
+            return true;
+        }
+        List<String> actions = renderer.actions(
+                player,
+                event.getRawSlot(),
+                event.isRightClick(),
+                snapshot
+        );
+        if (!actions.isEmpty()) {
+            actionExecutor.execute(player, actions);
+            return true;
+        }
+        StorageSlot storage = storageSlot(event.getRawSlot(), snapshot);
         if (storage == null) {
             return true;
         }
@@ -190,7 +231,7 @@ public final class FurnaceInventoryController {
             event.setCancelled(true);
             return true;
         }
-        if (!holder.ownerId().equals(player.getUniqueId())
+        if (!holder.viewerId().equals(player.getUniqueId())
                 || reconcileTop(player, holder, event.getView().getTopInventory())) {
             event.setCancelled(true);
             return true;
@@ -215,20 +256,31 @@ public final class FurnaceInventoryController {
 
     /** 用最新快照刷新打开中的槽位与进度。 */
     public void refresh(FurnaceSnapshot snapshot) {
-        if (closingSessions.contains(snapshot.ownerId())) {
-            return;
+        for (Map.Entry<UUID, VirtualFurnaceHolder> entry : List.copyOf(sessions.entrySet())) {
+            UUID viewerId = entry.getKey();
+            VirtualFurnaceHolder holder = entry.getValue();
+            if (closingSessions.contains(viewerId)
+                    || !holder.ownerId().equals(snapshot.ownerId())
+                    || !holder.furnaceId().equals(snapshot.furnaceId())
+                    || holder.isOlderThanRendered(snapshot)) {
+                continue;
+            }
+            scheduler.runPlayer(viewerId, player -> renderSnapshot(player, holder, snapshot),
+                    () -> cleanupSession(viewerId, holder));
         }
-        VirtualFurnaceHolder holder = sessions.get(snapshot.ownerId());
-        if (holder == null
-                || !holder.furnaceId().equals(snapshot.furnaceId())
+    }
+
+    /** 在查看者所属调度线程渲染后台推进后的快照。 */
+    private void renderSnapshot(Player player, VirtualFurnaceHolder holder, FurnaceSnapshot snapshot) {
+        if (closingSessions.contains(player.getUniqueId())
+                || sessions.get(player.getUniqueId()) != holder
                 || holder.isOlderThanRendered(snapshot)) {
             return;
         }
-        Player player = Bukkit.getPlayer(snapshot.ownerId());
         renderer.render(player, holder.getInventory(), snapshot);
-        if (player != null && isCurrentView(
+        if (isCurrentView(
                 player.getOpenInventory().getTopInventory(),
-                snapshot.ownerId(),
+                player.getUniqueId(),
                 holder,
                 sessions
         )) {
@@ -360,6 +412,13 @@ public final class FurnaceInventoryController {
         }
     }
 
+    /** 使用所有者实时在线状态结算管理员或本人正在查看的熔炉。 */
+    private FurnaceSnapshot settle(VirtualFurnaceHolder holder, long now) {
+        return furnaces.settle(
+                holder.ownerId(), holder.furnaceId(), now, ownerOnline.test(holder.ownerId())
+        );
+    }
+
     /** 重放原料或燃料顶部槽位与玩家光标之间的普通点击。 */
     private void interactStorageSlot(
             Player player,
@@ -368,7 +427,7 @@ public final class FurnaceInventoryController {
             boolean rightClick
     ) {
         long now = System.currentTimeMillis();
-        FurnaceSnapshot snapshot = furnaces.settleOnline(holder.ownerId(), holder.furnaceId(), now);
+        FurnaceSnapshot snapshot = settle(holder, now);
         ItemStack current = storage.kind() == StorageKind.INPUT
                 ? snapshot.inputs().get(storage.index())
                 : snapshot.fuels().get(storage.index());
@@ -388,10 +447,12 @@ public final class FurnaceInventoryController {
         try {
             FurnaceSnapshot updated = storage.kind() == StorageKind.INPUT
                     ? furnaces.replaceInput(
-                            holder.ownerId(), holder.furnaceId(), storage.index(), result.slot(), now
+                            holder.ownerId(), holder.furnaceId(), storage.index(), result.slot(), now,
+                            ownerOnline.test(holder.ownerId())
                     )
                     : furnaces.replaceFuel(
-                            holder.ownerId(), holder.furnaceId(), storage.index(), result.slot(), now
+                            holder.ownerId(), holder.furnaceId(), storage.index(), result.slot(), now,
+                            ownerOnline.test(holder.ownerId())
                     );
             refresh(updated);
         } catch (FurnacePersistenceException exception) {
@@ -407,7 +468,7 @@ public final class FurnaceInventoryController {
         if (empty(moving)) {
             return;
         }
-        FurnaceSnapshot snapshot = furnaces.settleOnline(holder.ownerId(), holder.furnaceId(), now);
+        FurnaceSnapshot snapshot = settle(holder, now);
         StorageSlot target;
         if (fuels.resolve(moving).isPresent()) {
             int index = acceptingStorageIndex(
@@ -436,10 +497,12 @@ public final class FurnaceInventoryController {
         try {
             FurnaceSnapshot updated = target.kind() == StorageKind.INPUT
                     ? furnaces.replaceInput(
-                            holder.ownerId(), holder.furnaceId(), target.index(), result.slot(), now
+                            holder.ownerId(), holder.furnaceId(), target.index(), result.slot(), now,
+                            ownerOnline.test(holder.ownerId())
                     )
                     : furnaces.replaceFuel(
-                            holder.ownerId(), holder.furnaceId(), target.index(), result.slot(), now
+                            holder.ownerId(), holder.furnaceId(), target.index(), result.slot(), now,
+                            ownerOnline.test(holder.ownerId())
                     );
             refresh(updated);
         } catch (FurnacePersistenceException exception) {
@@ -451,7 +514,7 @@ public final class FurnaceInventoryController {
     /** 把虚拟顶部槽位物品按背包容量 Shift 转移给玩家。 */
     private void shiftFromVirtual(Player player, VirtualFurnaceHolder holder, int slot) {
         long now = System.currentTimeMillis();
-        FurnaceSnapshot snapshot = furnaces.settleOnline(holder.ownerId(), holder.furnaceId(), now);
+        FurnaceSnapshot snapshot = settle(holder, now);
         StorageSlot storage = storageSlot(slot, snapshot);
         if (storage == null) {
             return;
@@ -485,10 +548,12 @@ public final class FurnaceInventoryController {
         try {
             FurnaceSnapshot updated = storage.kind() == StorageKind.INPUT
                     ? furnaces.replaceInput(
-                            holder.ownerId(), holder.furnaceId(), storage.index(), copy(moving), now
+                            holder.ownerId(), holder.furnaceId(), storage.index(), copy(moving), now,
+                            ownerOnline.test(holder.ownerId())
                     )
                     : furnaces.replaceFuel(
-                            holder.ownerId(), holder.furnaceId(), storage.index(), copy(moving), now
+                            holder.ownerId(), holder.furnaceId(), storage.index(), copy(moving), now,
+                            ownerOnline.test(holder.ownerId())
                     );
             refresh(updated);
         } catch (FurnacePersistenceException exception) {
@@ -512,7 +577,7 @@ public final class FurnaceInventoryController {
             boolean rightClick
     ) {
         long now = System.currentTimeMillis();
-        FurnaceSnapshot snapshot = furnaces.settleOnline(holder.ownerId(), holder.furnaceId(), now);
+        FurnaceSnapshot snapshot = settle(holder, now);
         ItemStack output = snapshot.outputs().get(outputIndex);
         ItemStack cursor = copy(player.getItemOnCursor());
         if (empty(output) || (!empty(cursor) && !cursor.isSimilar(output))) {
@@ -525,7 +590,8 @@ public final class FurnaceInventoryController {
         Optional<FurnaceExtraction> extraction;
         try {
             extraction = furnaces.extractOutput(
-                    holder.ownerId(), holder.furnaceId(), outputIndex, amount, now
+                    holder.ownerId(), holder.furnaceId(), outputIndex, amount, now,
+                    ownerOnline.test(holder.ownerId())
             );
         } catch (FurnacePersistenceException exception) {
             handlePersistenceFailure(player, holder, exception);
@@ -553,7 +619,7 @@ public final class FurnaceInventoryController {
             int capacity
     ) {
         long now = System.currentTimeMillis();
-        FurnaceSnapshot snapshot = furnaces.settleOnline(holder.ownerId(), holder.furnaceId(), now);
+        FurnaceSnapshot snapshot = settle(holder, now);
         ItemStack output = snapshot.outputs().get(outputIndex);
         if (empty(output) || capacity <= 0) {
             return;
@@ -561,7 +627,8 @@ public final class FurnaceInventoryController {
         int amount = Math.min(capacity, output.getAmount());
         try {
             furnaces.extractOutput(
-                    holder.ownerId(), holder.furnaceId(), outputIndex, amount, now
+                    holder.ownerId(), holder.furnaceId(), outputIndex, amount, now,
+                    ownerOnline.test(holder.ownerId())
             ).ifPresent(extraction -> {
                 returnToPlayer(player, List.of(extraction.item()));
                 grantExperience(player, extraction.experience());
@@ -816,6 +883,7 @@ public final class FurnaceInventoryController {
         }
         InventoryHolder nativeHolder = inventory.getHolder();
         return nativeHolder instanceof VirtualFurnaceHolder virtual
+                && virtual.viewerId().equals(playerId)
                 ? Optional.of(virtual)
                 : Optional.empty();
     }

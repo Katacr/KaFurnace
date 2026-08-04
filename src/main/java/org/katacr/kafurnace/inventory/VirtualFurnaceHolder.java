@@ -8,6 +8,7 @@ import org.katacr.kafurnace.furnace.FurnaceSnapshot;
 
 /** 标记箱子熔炉对应的玩家、虚拟熔炉和最后一次实际渲染状态。 */
 public final class VirtualFurnaceHolder implements InventoryHolder {
+    private final UUID viewerId;
     private final UUID ownerId;
     private final UUID furnaceId;
     private Inventory inventory;
@@ -16,8 +17,19 @@ public final class VirtualFurnaceHolder implements InventoryHolder {
 
     /** 创建尚未绑定 Bukkit Inventory 的持有者标记。 */
     public VirtualFurnaceHolder(UUID ownerId, UUID furnaceId) {
+        this(ownerId, ownerId, furnaceId);
+    }
+
+    /** 创建区分界面查看者与熔炉所有者的持有者标记。 */
+    public VirtualFurnaceHolder(UUID viewerId, UUID ownerId, UUID furnaceId) {
+        this.viewerId = viewerId;
         this.ownerId = ownerId;
         this.furnaceId = furnaceId;
+    }
+
+    /** 返回被授权操作该界面的查看者。 */
+    public UUID viewerId() {
+        return viewerId;
     }
 
     /** 绑定创建完成的箱子熔炉库存。 */

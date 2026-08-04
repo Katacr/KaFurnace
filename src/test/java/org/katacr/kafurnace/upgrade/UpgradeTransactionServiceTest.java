@@ -11,10 +11,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
 import org.katacr.kafurnace.economy.PaymentGateway;
 import org.katacr.kafurnace.economy.PaymentService;
@@ -59,7 +61,7 @@ class UpgradeTransactionServiceTest {
         UUID furnaceId = furnaces.getOrCreate(ownerId, 0L).furnaceId();
         FakeGateway gateway = new FakeGateway(100.0D);
         UpgradeTransactionService transactions = transactions(furnaces, gateway);
-        OfflinePlayer player = player(ownerId);
+        Player player = player(ownerId);
 
         assertEquals(
                 UpgradeTransactionService.Status.SUCCESS,
@@ -73,6 +75,41 @@ class UpgradeTransactionServiceTest {
         assertEquals(90.0D, gateway.balance);
         assertEquals(1, gateway.withdrawals);
         assertTrue(furnaces.snapshot(ownerId, furnaceId).orElseThrow().upgrades().offlineSmeltingEnabled());
+        furnaces.close();
+    }
+
+    /** 玩家权限上限应在扣款前拒绝购买、升级、解锁和炉型切换。 */
+    @Test
+    void permissionLimitsRejectTransactionsBeforeCharging() {
+        FailingRepository repository = new FailingRepository();
+        FurnaceService furnaces = service(repository);
+        UUID ownerId = UUID.randomUUID();
+        UUID furnaceId = furnaces.getOrCreate(ownerId, 0L).furnaceId();
+        FakeGateway gateway = new FakeGateway(100.0D);
+        UpgradeTransactionService transactions = transactions(furnaces, gateway);
+        Player restricted = player(ownerId, Set.of(
+                "kafurnace.limit.furnaces.1",
+                "kafurnace.limit.upgrade.input_slot.1"
+        ));
+
+        assertEquals(
+                UpgradeTransactionService.Status.MAX_FURNACES,
+                transactions.purchaseFurnace(restricted, 1L).status()
+        );
+        assertEquals(
+                UpgradeTransactionService.Status.MAX_LEVEL,
+                transactions.upgrade(restricted, furnaceId, FurnaceUpgradeType.INPUT_SLOT, 1L).status()
+        );
+        assertEquals(
+                UpgradeTransactionService.Status.NO_PERMISSION,
+                transactions.unlock(restricted, furnaceId, FurnaceUnlockType.OFFLINE_SMELTING, 1L).status()
+        );
+        assertEquals(
+                UpgradeTransactionService.Status.NO_PERMISSION,
+                transactions.switchType(restricted, furnaceId, FurnaceType.BLAST_FURNACE, 1L).status()
+        );
+        assertEquals(100.0D, gateway.balance);
+        assertEquals(0, gateway.withdrawals);
         furnaces.close();
     }
 
@@ -119,12 +156,18 @@ class UpgradeTransactionServiceTest {
     }
 
     /** 创建只暴露 UUID 的离线玩家替身。 */
-    private OfflinePlayer player(UUID ownerId) {
-        return (OfflinePlayer) Proxy.newProxyInstance(
-                OfflinePlayer.class.getClassLoader(),
-                new Class<?>[]{OfflinePlayer.class},
+    private Player player(UUID ownerId) {
+        return player(ownerId, null);
+    }
+
+    /** 创建只授予指定权限的在线玩家替身；null 表示保留旧测试的全部权限。 */
+    private Player player(UUID ownerId, Set<String> permissions) {
+        return (Player) Proxy.newProxyInstance(
+                Player.class.getClassLoader(),
+                new Class<?>[]{Player.class},
                 (proxy, method, arguments) -> switch (method.getName()) {
                     case "getUniqueId" -> ownerId;
+                    case "hasPermission" -> permissions == null || permissions.contains((String) arguments[0]);
                     case "equals" -> proxy == arguments[0];
                     case "hashCode" -> System.identityHashCode(proxy);
                     default -> null;

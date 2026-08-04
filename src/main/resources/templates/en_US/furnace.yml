@@ -1,4 +1,5 @@
 # KaFurnace English furnace template. Existing layouts and custom values are preserved during updates.
+# Titles accept external glyphs; cook/burn material also accepts item lists of any length.
 ui-version: 1
 template-locale: "en_US"
 
@@ -44,6 +45,8 @@ button:
         - "&7Type: &f{furnace_type_name}"
         - "&7Fuel efficiency: &f{fuel_efficiency_level}  &7Smelting speed: &f{smelting_speed_level}"
         - "&7Input/fuel/output slots: &f{input_slot_level}/{fuel_slot_level}/{output_slot_level}"
+        - ""
+        - "&eClick to open upgrades"
   "S":
     dynamic: state
     display:
@@ -65,8 +68,8 @@ button:
       amount: 1
       name: "&bCooking Progress"
       lore:
-        - "&7[{cook_progress_bar}&7] &f{cook_progress}% &7- &f{cook_remaining_seconds}s left"
-        - "&7All input remaining: &f{cook_all_remaining_seconds} seconds"
+        - "&7[{cook_progress_bar}&7] &f{cook_progress}% &7- &f{cook_remaining_time} left"
+        - "&7All input remaining: &f{cook_all_remaining_time}"
         - "&7Estimated finish: &f{cook_all_finish_time}"
   "B":
     dynamic: burn
@@ -75,8 +78,8 @@ button:
       amount: 1
       name: "&cFuel Status"
       lore:
-        - "&7[{burn_progress_bar}&7] &f{burn_remaining_percent}% &7- &f{burn_remaining_seconds}s left"
-        - "&7All fuel burn time: &f{fuel_all_remaining_seconds}s"
+        - "&7[{burn_progress_bar}&7] &f{burn_remaining_percent}% &7- &f{burn_remaining_time} left"
+        - "&7All fuel burn time: &f{fuel_all_remaining_time}"
 
 state-materials:
   idle: GRAY_DYE

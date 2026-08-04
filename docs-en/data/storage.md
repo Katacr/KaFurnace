@@ -24,7 +24,7 @@ Fill in `database.mysql`, set `database.type` to `mysql`, and restart the server
 
 Use the default `sslMode=VERIFY_IDENTITY` with a trusted certificate for a remote production database. Change it to `sslMode=DISABLED` only for an isolated temporary database on the same host. The default connection and socket timeouts are short, but a critical player action can still wait several seconds during an outage, so test the target network latency.
 
-MySQL provides remote storage, but the first release is not a multi-server shared-state solution. Do not run multiple KaFurnace instances against the same database because their in-memory state can overwrite each other.
+MySQL provides remote storage but not multi-server shared state. Do not run multiple KaFurnace instances against the same database because their in-memory state can overwrite each other.
 
 ## Write and failure semantics
 
@@ -40,7 +40,7 @@ Libby downloads SQLite JDBC or MySQL Connector/J on first use and verifies a SHA
 
 Changing the type does not migrate data. Have players empty all virtual items, stop the server, back up the old database, change the configuration, and start the new backend.
 
-Pre-release test databases are incompatible with older internal schemas. Delete the old test database when validating the current schema as agreed. The current table stores five levels, three abilities, multi-slot items, experience per output slot, the active input-slot index, and notification batches.
+The `virtual_furnaces` table stores five levels, three abilities, multi-slot items, experience per output slot, the active input-slot index, and notification batches. KaFurnace does not migrate this data automatically between SQLite and MySQL.
 
 ## Backups
 

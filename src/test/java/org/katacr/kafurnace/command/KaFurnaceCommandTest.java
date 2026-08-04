@@ -24,15 +24,18 @@ class KaFurnaceCommandTest {
         assertEquals(List.of(
                 "command.help.header",
                 "command.help.open",
+                "command.help.open-index",
                 "command.help.lang-view"
         ), userMessages);
         assertEquals(List.of(
                 "command.help.header",
                 "command.help.open",
+                "command.help.open-index",
                 "command.help.lang-view",
                 "command.help.reload",
                 "command.help.lang-set",
                 "command.help.ui",
+                "command.help.admin-open",
                 "command.help.admin"
         ), adminMessages);
     }
@@ -43,7 +46,7 @@ class KaFurnaceCommandTest {
         KaFurnaceCommand command = new KaFurnaceCommand(null, null, null);
 
         assertEquals(
-                List.of("help", "lang"),
+                List.of("help", "lang", "open"),
                 command.onTabComplete(sender(false, new ArrayList<>()), null, "kf", new String[]{""})
         );
         assertEquals(
@@ -57,6 +60,23 @@ class KaFurnaceCommandTest {
         assertEquals(
                 List.of(),
                 command.onTabComplete(sender(false, new ArrayList<>()), null, "kf", new String[]{"ui", ""})
+        );
+        assertEquals(
+                List.of("1", "10"),
+                command.onTabComplete(sender(false, new ArrayList<>()), null, "kf", new String[]{"open", "1"})
+        );
+        assertEquals(
+                List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10"),
+                command.onTabComplete(
+                        sender(true, new ArrayList<>()), null, "kf", new String[]{"admin", "target", ""}
+                )
+        );
+        assertEquals(
+                List.of("open"),
+                command.onTabComplete(
+                        sender(true, new ArrayList<>()), null, "kf",
+                        new String[]{"admin", "target", "1", ""}
+                )
         );
     }
 

@@ -1,6 +1,6 @@
 # Features
 
-The first KaFurnace release provides multiple furnaces, three appliance types, background absolute-time processing, and configurable chest menus.
+KaFurnace provides multiple furnaces, three appliance types, background absolute-time processing, and configurable chest menus.
 
 | Page | Content |
 |---|---|

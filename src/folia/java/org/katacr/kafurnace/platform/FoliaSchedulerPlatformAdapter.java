@@ -31,6 +31,16 @@ public final class FoliaSchedulerPlatformAdapter implements FoliaSchedulerAdapte
         return handle(scheduled);
     }
 
+    /** 在全局区域线程运行一次任务。 */
+    @Override
+    public TaskHandle runGlobal(Plugin plugin, Runnable task) {
+        ScheduledTask scheduled = Bukkit.getGlobalRegionScheduler().run(
+                plugin,
+                ignored -> task.run()
+        );
+        return handle(scheduled);
+    }
+
     /** 在玩家实体线程运行一次任务。 */
     @Override
     public TaskHandle runPlayer(Plugin plugin, Player player, Runnable task, Runnable retired) {

@@ -197,9 +197,14 @@ public final class FurnaceService implements AutoCloseable {
 
     /** 在库存事务前按 ID 结算指定熔炉。 */
     public FurnaceSnapshot settleOnline(UUID ownerId, UUID furnaceId, long now) {
+        return settle(ownerId, furnaceId, now, true);
+    }
+
+    /** 按所有者真实在线状态结算指定熔炉，供授权的代管界面使用。 */
+    public FurnaceSnapshot settle(UUID ownerId, UUID furnaceId, long now, boolean ownerOnline) {
         VirtualFurnace furnace = requireOwned(ownerId, furnaceId);
         synchronized (furnace) {
-            if (engine.advance(furnace, now, true)) {
+            if (engine.advance(furnace, now, ownerOnline)) {
                 repository.save(furnace.data());
             }
             return furnace.snapshot();
@@ -225,15 +230,27 @@ public final class FurnaceService implements AutoCloseable {
             ItemStack input,
             long now
     ) {
+        return replaceInput(ownerId, furnaceId, slotIndex, input, now, true);
+    }
+
+    /** 按所有者真实在线状态结算并替换一个原料槽，供授权的代管界面使用。 */
+    public FurnaceSnapshot replaceInput(
+            UUID ownerId,
+            UUID furnaceId,
+            int slotIndex,
+            ItemStack input,
+            long now,
+            boolean ownerOnline
+    ) {
         VirtualFurnace furnace = requireOwned(ownerId, furnaceId);
         synchronized (furnace) {
             if (slotIndex < 0 || slotIndex >= furnace.upgrades().inputSlotLevel()) {
                 throw new IllegalArgumentException("input slot is not unlocked");
             }
             FurnaceData before = furnace.data();
-            engine.advance(furnace, now, true);
+            engine.advance(furnace, now, ownerOnline);
             furnace.replaceInput(slotIndex, input, now);
-            engine.advance(furnace, now, true);
+            engine.advance(furnace, now, ownerOnline);
             persistCriticalOrRestore(furnace, before);
             return furnace.snapshot();
         }
@@ -258,13 +275,25 @@ public final class FurnaceService implements AutoCloseable {
             ItemStack fuel,
             long now
     ) {
+        return replaceFuel(ownerId, furnaceId, slotIndex, fuel, now, true);
+    }
+
+    /** 按所有者真实在线状态结算并替换一个燃料槽，供授权的代管界面使用。 */
+    public FurnaceSnapshot replaceFuel(
+            UUID ownerId,
+            UUID furnaceId,
+            int slotIndex,
+            ItemStack fuel,
+            long now,
+            boolean ownerOnline
+    ) {
         VirtualFurnace furnace = requireOwned(ownerId, furnaceId);
         synchronized (furnace) {
             if (slotIndex < 0 || slotIndex >= furnace.upgrades().fuelSlotLevel()) {
                 throw new IllegalArgumentException("fuel slot is not unlocked");
             }
             FurnaceData before = furnace.data();
-            engine.advance(furnace, now, true);
+            engine.advance(furnace, now, ownerOnline);
             furnace.replaceFuel(slotIndex, fuel, now);
             persistCriticalOrRestore(furnace, before);
             return furnace.snapshot();
@@ -295,13 +324,25 @@ public final class FurnaceService implements AutoCloseable {
             int amount,
             long now
     ) {
+        return extractOutput(ownerId, furnaceId, slotIndex, amount, now, true);
+    }
+
+    /** 按所有者真实在线状态结算并提取产物，供授权的代管界面使用。 */
+    public Optional<FurnaceExtraction> extractOutput(
+            UUID ownerId,
+            UUID furnaceId,
+            int slotIndex,
+            int amount,
+            long now,
+            boolean ownerOnline
+    ) {
         VirtualFurnace furnace = requireOwned(ownerId, furnaceId);
         synchronized (furnace) {
             if (slotIndex < 0 || slotIndex >= furnace.upgrades().outputSlotLevel()) {
                 throw new IllegalArgumentException("output slot is not unlocked");
             }
             FurnaceData before = furnace.data();
-            boolean advanced = engine.advance(furnace, now, true);
+            boolean advanced = engine.advance(furnace, now, ownerOnline);
             Optional<FurnaceExtraction> extraction = furnace.extractOutput(slotIndex, amount, now);
             if (extraction.isPresent()) {
                 persistCriticalOrRestore(furnace, before);

@@ -19,7 +19,7 @@ class ReleaseResourceContractTest {
     void bundledConfigUsesCurrentVersionAndRefreshInterval() {
         YamlConfiguration config = load("config.yml");
 
-        assertEquals(1, config.getInt("config-version"));
+        assertEquals(2, config.getInt("config-version"));
         assertEquals(5L, config.getLong("engine-interval-ticks"));
         assertFalse(config.contains("offline-processing"));
         assertEquals("sqlite", config.getString("database.type"));
@@ -29,6 +29,8 @@ class ReleaseResourceContractTest {
         assertEquals("kafurnace", config.getString("database.mysql.username"));
         assertEquals("", config.getString("database.mysql.password"));
         assertTrue(config.getString("database.mysql.params").contains("sslMode=VERIFY_IDENTITY"));
+        assertEquals("yyyy年MM月dd日 HH:mm:ss", config.getString("time_format"));
+        assertEquals("HH时mm分ss秒", config.getString("countdown_format"));
     }
 
     /** 验证插件命令、别名和管理权限存在。 */
@@ -41,11 +43,29 @@ class ReleaseResourceContractTest {
         assertTrue(plugin.getStringList("softdepend").contains("PlaceholderAPI"));
         assertTrue(plugin.getStringList("softdepend").contains("Vault"));
         assertTrue(plugin.getStringList("softdepend").contains("PlayerPoints"));
+        assertTrue(plugin.getStringList("softdepend").contains("ItemsAdder"));
+        assertTrue(plugin.getStringList("softdepend").contains("Oraxen"));
+        assertTrue(plugin.getStringList("softdepend").contains("CraftEngine"));
         assertTrue(plugin.getStringList("commands.kafurnace.aliases").contains("kf"));
         assertEquals("kafurnace.use", plugin.getString("commands.kafurnace.permission"));
         assertEquals("op", plugin.getString("permissions.kafurnace.admin.default"));
         assertEquals("op", plugin.getString("permissions.kafurnace.admin.furnace.view.default"));
         assertEquals("op", plugin.getString("permissions.kafurnace.admin.furnace.modify.default"));
+        assertEquals("op", plugin.getString("permissions.kafurnace.admin.furnace.open.default"));
+        assertFalse(plugin.getBoolean("permissions.kafurnace.limit.furnaces.10.default"));
+        assertFalse(plugin.getBoolean("permissions.kafurnace.limit.furnaces.9.default"));
+        for (String property : Set.of(
+                "input_slot", "fuel_slot", "output_slot", "fuel_efficiency", "smelting_speed"
+        )) {
+            assertFalse(plugin.getBoolean("permissions.kafurnace.limit.upgrade." + property + ".6.default"));
+            assertFalse(plugin.getBoolean("permissions.kafurnace.limit.upgrade." + property + ".5.default"));
+        }
+        assertTrue(plugin.getBoolean("permissions.kafurnace.unlock.offline_smelting.default"));
+        assertTrue(plugin.getBoolean("permissions.kafurnace.unlock.auto_output_delivery.default"));
+        assertTrue(plugin.getBoolean("permissions.kafurnace.unlock.completion_notification.default"));
+        assertTrue(plugin.getBoolean("permissions.kafurnace.type.furnace.default"));
+        assertTrue(plugin.getBoolean("permissions.kafurnace.type.blast_furnace.default"));
+        assertTrue(plugin.getBoolean("permissions.kafurnace.type.smoker.default"));
         assertTrue(load("upgrades.yml").contains("upgrades.smelting_speed.levels.6.price"));
     }
 
@@ -57,10 +77,14 @@ class ReleaseResourceContractTest {
 
         assertEquals(leafKeys(chinese), leafKeys(english));
         assertTrue(chinese.contains("command.help.reload"));
+        assertTrue(chinese.contains("command.help.open-index"));
+        assertTrue(chinese.contains("command.admin.opened"));
         assertTrue(chinese.contains("command.ui-init.prompt"));
         assertTrue(chinese.contains("command.persistence-failed"));
         assertTrue(chinese.contains("inventory.type.blast_furnace"));
         assertTrue(chinese.contains("inventory.type.smoker"));
+        assertEquals("是", chinese.getString("variables.boolean.true"));
+        assertEquals("Points", english.getString("variables.provider.playerpoints"));
         assertTrue(chinese.getString("plugin.enabled").contains("{version}"));
         assertTrue(english.getString("command.help.header").contains("{version}"));
     }

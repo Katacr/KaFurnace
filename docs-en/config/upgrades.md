@@ -6,7 +6,7 @@ The upgrade configuration is stored at:
 plugins/KaFurnace/upgrades.yml
 ```
 
-KaFurnace extracts this file on first startup. Later versions only add missing leaf keys and do not overwrite existing prices or multipliers. `/kf reload` parses and validates the complete new file before publishing it. A validation error keeps the new upgrade configuration from becoming active; correct the console error and reload again.
+KaFurnace extracts this file on first startup. The configuration update mechanism only adds missing leaf keys and does not overwrite existing prices or multipliers. `/kf reload` parses and validates the complete new file before applying it. A validation error keeps the new upgrade configuration from becoming active; correct the console error and reload again.
 
 ## Price format
 

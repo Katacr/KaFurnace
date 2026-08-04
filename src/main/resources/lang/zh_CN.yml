@@ -10,6 +10,13 @@ inventory:
     running: "&a熔炼中"
     paused_offline: "&e离线暂停"
     blocked_output: "&c输出已满"
+variables:
+  boolean:
+    true: "是"
+    false: "否"
+  provider:
+    vault: "金币"
+    playerpoints: "点券"
 command:
   player-only: "&c该命令只能由玩家执行。"
   no-permission: "&c你没有权限执行该操作。"
@@ -19,11 +26,15 @@ command:
   help:
     header: "&6&lKaFurnace V{version} 帮助"
     open: "&e/kf &7- 打开熔炉列表主菜单"
+    open-index: "&e/kf open <1-10> &7- 按序号快捷打开自己的熔炉"
     lang-view: "&e/kf lang &7- 查看当前消息语言"
     reload: "&e/kf reload &7- 重载配置、语言和 UI"
     lang-set: "&e/kf lang <zh_CN|en_US> &7- 设置全局消息语言"
     ui: "&e/kf ui <zh_CN|en_US> &7- 释放缺失的菜单模板"
+    admin-open: "&e/kf admin <玩家|UUID> <1-10> open &7- 打开并操作指定玩家的熔炉"
     admin: "&e/kf admin furnace <玩家|UUID> <序号> <get|set|reset> ... &7- 管理熔炉升级"
+  open:
+    usage: "&c用法: /kf open <1-10>"
   reload:
     success: "&aKaFurnace 配置、语言和 UI 已重载。"
     failed: "&cKaFurnace 重载失败，请检查控制台日志。"
@@ -42,9 +53,8 @@ command:
     failed: "&c菜单模板释放失败: {error}"
   purchase:
     success: "&a已获得第 {index} 座普通熔炉。"
-    max: "&c你已达到 10 座熔炉上限。"
+    max: "&c你已达到当前权限允许的熔炉数量上限。"
   upgrade:
-    select: "&e请点击主菜单中的一座熔炉选择升级目标。"
     success: "&a熔炉类型已更新。"
     not-empty: "&c升级前必须取空原料、燃料和产物，并等待已点燃燃料耗尽。"
     same-type: "&e该熔炉已经是所选类型。"
@@ -54,8 +64,9 @@ command:
     max-furnaces: "&c你已达到熔炉数量上限。"
     same-type: "&e该熔炉已经是所选类型，本次未扣款。"
     furnace-not-empty: "&c切换类型前必须取空全部原料、燃料和产物，并等待已点燃燃料耗尽。"
-    max-level: "&e该属性已经达到最高等级。"
+    max-level: "&e该属性已达到你当前权限允许的最高等级。"
     already-unlocked: "&e该能力已经解锁。"
+    no-permission: "&c你当前的权限不允许执行该购买、解锁或炉型切换。"
     invalid-value: "&c等级或开关值无效。"
     locked-slot-not-empty: "&c无法降低等级：将被锁定的槽位仍有物品。"
     provider-unavailable: "&c所需经济提供者当前不可用，本次操作未执行。"
@@ -65,8 +76,10 @@ command:
   completion-notification: "&a熔炉 #{index} 的全部有效原料已熔炼完成。"
   admin:
     usage: "&c用法: /kf admin furnace <玩家名|UUID> <1-10> <get|set|reset> [属性] [值]"
+    open-usage: "&c用法: /kf admin <玩家名|UUID> <1-10> open"
     invalid-target: "&c玩家或熔炉序号无效。"
     not-found: "&c找不到该玩家的指定熔炉。"
+    opened: "&a已打开玩家 {player} 的熔炉 #{index}。"
     invalid-property: "&c未知属性；请使用五类等级或三类解锁配置键。"
     invalid-value: "&c等级必须为 1-6，解锁状态必须为 true 或 false。"
     locked-slot-not-empty: "&c无法降低槽位等级：将被锁定的槽位仍有物品。"
