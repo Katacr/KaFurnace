@@ -150,6 +150,22 @@ class FurnaceServiceTest {
         service.close();
     }
 
+    /** 验证初始熔炉只会补足到目标数量，配置为零时不会创建且不会删除已有熔炉。 */
+    @Test
+    void ensuresConfiguredInitialFurnaceCountWithoutRemovingOwnedFurnaces() {
+        InMemoryRepository repository = new InMemoryRepository(List.of());
+        FurnaceService service = new FurnaceService(createEngine(), repository, 0L, 10);
+        UUID ownerId = UUID.randomUUID();
+
+        assertTrue(service.ensureInitialFurnaces(ownerId, 0, 0L).isEmpty());
+        assertEquals(3, service.ensureInitialFurnaces(ownerId, 3, 1L).size());
+        assertEquals(3, service.ensureInitialFurnaces(ownerId, 1, 2L).size());
+        assertEquals(List.of(1, 2, 3), service.list(ownerId).stream()
+                .map(FurnaceSnapshot::furnaceIndex)
+                .toList());
+        service.close();
+    }
+
     /** 验证只有完全空置的熔炉才能切换为高炉或烟熏炉。 */
     @Test
     void typeChangeRequiresCompletelyEmptyFurnace() {

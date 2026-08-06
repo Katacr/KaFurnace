@@ -66,7 +66,7 @@ public final class UpgradeTransactionService {
         this.permissions = Objects.requireNonNull(permissions, "permissions");
     }
 
-    /** 扣款并创建玩家下一座普通熔炉；第一座仍由主菜单免费创建。 */
+    /** 按下一稳定序号的配置价格扣款并创建一座普通熔炉。 */
     public Result purchaseFurnace(Player player, long now) {
         UUID ownerId = player.getUniqueId();
         synchronized (payments.lock(ownerId)) {

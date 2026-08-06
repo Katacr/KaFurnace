@@ -10,6 +10,7 @@ plugins/KaFurnace/config.yml
 
 ```yaml
 language: "en_US"
+initial-furnace-count: 1
 engine-interval-ticks: 5
 checkpoint-seconds: 30
 max-settlements-per-advance: 64
@@ -24,6 +25,7 @@ countdown_format:
 | Setting | Description | Applied by |
 |---|---|---|
 | `language` | Message language: `zh_CN` or `en_US` | `/kf reload` |
+| `initial-furnace-count` | Number of regular furnaces granted on first use, from `0..10` | After `/kf reload`, for players not yet topped up |
 | `engine-interval-ticks` | Background advancement and open-menu refresh interval | `/kf reload` |
 | `checkpoint-seconds` | Full snapshot checkpoint interval | `/kf reload` |
 | `max-settlements-per-advance` | Maximum cycles completed by one advance | Restart |
@@ -34,6 +36,8 @@ countdown_format:
 | `countdown_format.second` | Literal unit appended to seconds and zero duration | `/kf reload` |
 
 Actual cooking time uses absolute time rather than counting ticks.
+
+`initial-furnace-count` defaults to `1`, preserving the free first furnace behavior. Setting it to `0` disables automatic creation, so the player must buy furnace 1 at `furnace_purchase.prices.1`. Raising the value tops a player up the next time they open the main menu or use `/kf open`; lowering it never removes existing furnaces. The grant is capped by the player's `kafurnace.limit.furnaces.<1-10>` permission limit.
 
 ## Time formats
 

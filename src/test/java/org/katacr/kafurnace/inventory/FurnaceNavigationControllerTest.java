@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.bukkit.entity.HumanEntity;
@@ -27,6 +28,7 @@ import org.katacr.kafurnace.furnace.FurnaceData;
 import org.katacr.kafurnace.furnace.FurnaceEngine;
 import org.katacr.kafurnace.furnace.FurnaceType;
 import org.katacr.kafurnace.i18n.MessageService;
+import org.katacr.kafurnace.permission.FurnacePermissionService;
 import org.katacr.kafurnace.render.NavigationMenuRenderer;
 import org.katacr.kafurnace.render.NavigationUiLayout;
 import org.katacr.kafurnace.service.FurnaceService;
@@ -95,6 +97,54 @@ class FurnaceNavigationControllerTest {
         service.close();
     }
 
+    /** 验证零初始数量不自动建炉，免费补足数量同时受玩家持有权限上限约束。 */
+    @Test
+    void initialFurnacesRespectZeroConfigurationAndPermissionLimit() {
+        FurnaceService service = new FurnaceService(
+                new FurnaceEngine((type, input) -> Optional.empty(), fuel -> Optional.empty(), 64),
+                new InMemoryRepository(),
+                0L,
+                10
+        );
+        NavigationMenuRenderer renderer = new NavigationMenuRenderer(
+                new MessageService(null),
+                NavigationUiLayout.main(load("main.yml")),
+                NavigationUiLayout.upgrade(load("upgrade.yml"))
+        );
+        FurnaceNavigationController controller = new FurnaceNavigationController(
+                service,
+                null,
+                renderer,
+                new MessageService(null),
+                null,
+                null,
+                new FurnacePermissionService(),
+                0
+        );
+        AtomicReference<Inventory> opened = new AtomicReference<>();
+        UUID zeroOwner = UUID.randomUUID();
+
+        controller.openMain(player(zeroOwner, opened, Set.of("kafurnace.limit.furnaces.2")));
+        assertTrue(service.list(zeroOwner).isEmpty());
+        assertEquals(
+                FurnaceNavigationController.DirectOpenResult.NOT_FOUND,
+                controller.openOwnedFurnace(
+                        player(zeroOwner, opened, Set.of("kafurnace.limit.furnaces.2")),
+                        1
+                )
+        );
+
+        controller.updateInitialFurnaceCount(3);
+        UUID limitedOwner = UUID.randomUUID();
+        controller.openMain(player(
+                limitedOwner,
+                opened,
+                Set.of("kafurnace.limit.furnaces.2")
+        ));
+        assertEquals(2, service.list(limitedOwner).size());
+        service.close();
+    }
+
     /** 创建指定顶部库存、原始槽位和点击类型的事件。 */
     private InventoryClickEvent click(
             Player player,
@@ -143,12 +193,18 @@ class FurnaceNavigationControllerTest {
 
     /** 创建记录最近一次打开库存的玩家替身。 */
     private Player player(UUID ownerId, AtomicReference<Inventory> opened) {
+        return player(ownerId, opened, null);
+    }
+
+    /** 创建可选限定权限集合的玩家替身，null 表示授予全部权限。 */
+    private Player player(UUID ownerId, AtomicReference<Inventory> opened, Set<String> permissions) {
         return (Player) Proxy.newProxyInstance(
                 Player.class.getClassLoader(),
                 new Class<?>[]{Player.class},
                 (proxy, method, arguments) -> switch (method.getName()) {
                     case "getUniqueId" -> ownerId;
-                    case "hasPermission" -> true;
+                    case "hasPermission" -> permissions == null
+                            || permissions.contains((String) arguments[0]);
                     case "openInventory" -> {
                         if (arguments[0] instanceof Inventory inventory) {
                             opened.set(inventory);

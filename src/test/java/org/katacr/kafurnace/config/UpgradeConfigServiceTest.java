@@ -21,6 +21,8 @@ class UpgradeConfigServiceTest {
     void parsesBundledUpgradeMatrix() {
         UpgradeSettings settings = UpgradeConfigService.parse(loadBundled());
 
+        assertEquals(PaymentProvider.VAULT, settings.furnacePrice(1).provider());
+        assertEquals(500.0D, settings.furnacePrice(1).amount());
         assertEquals(PaymentProvider.VAULT, settings.furnacePrice(2).provider());
         assertEquals(5000, settings.furnacePrice(10).pointsAmount());
         assertEquals(1500.0D, settings.typePrice(FurnaceType.BLAST_FURNACE).amount());
@@ -48,6 +50,23 @@ class UpgradeConfigServiceTest {
         config.set("upgrades.fuel_efficiency.levels.4.burn_duration_multiplier", 1.1D);
 
         assertThrows(IllegalArgumentException.class, () -> UpgradeConfigService.parse(config));
+    }
+
+    /** 验证 1.0.0 的升级配置会补入一级价格，同时保留管理员已有的二级价格。 */
+    @Test
+    void addsMissingFirstFurnacePriceWithoutOverwritingExistingPrices() {
+        YamlConfiguration defaults = loadBundled();
+        YamlConfiguration user = loadBundled();
+        user.set("config-version", 1);
+        user.set("furnace_purchase.prices.1", null);
+        user.set("furnace_purchase.prices.2.price", 2345.0D);
+
+        int added = UpgradeConfigService.mergeMissingValues(defaults, user);
+
+        assertEquals(2, added);
+        assertEquals("vault", user.getString("furnace_purchase.prices.1.provider"));
+        assertEquals(500.0D, user.getDouble("furnace_purchase.prices.1.price"));
+        assertEquals(2345.0D, user.getDouble("furnace_purchase.prices.2.price"));
     }
 
     /** 从测试 classpath 读取发布升级配置。 */

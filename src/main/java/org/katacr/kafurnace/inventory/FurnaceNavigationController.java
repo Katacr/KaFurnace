@@ -40,6 +40,7 @@ public final class FurnaceNavigationController {
     private final Map<UUID, InventoryHolder> sessions = new ConcurrentHashMap<>();
     private final java.util.Set<UUID> closingSessions = ConcurrentHashMap.newKeySet();
     private volatile NavigationMenuRenderer renderer;
+    private volatile int initialFurnaceCount;
 
     /** 创建连接多熔炉服务、详细熔炉视图和导航渲染器的控制器。 */
     public FurnaceNavigationController(
@@ -52,7 +53,7 @@ public final class FurnaceNavigationController {
     ) {
         this(
                 furnaces, furnaceInventories, renderer, messages, scheduler, upgrades,
-                new FurnacePermissionService()
+                new FurnacePermissionService(), 1
         );
     }
 
@@ -66,6 +67,20 @@ public final class FurnaceNavigationController {
             UpgradeTransactionService upgrades,
             FurnacePermissionService permissions
     ) {
+        this(furnaces, furnaceInventories, renderer, messages, scheduler, upgrades, permissions, 1);
+    }
+
+    /** 创建同时应用玩家权限和可热重载初始熔炉数量的导航控制器。 */
+    public FurnaceNavigationController(
+            FurnaceService furnaces,
+            FurnaceInventoryController furnaceInventories,
+            NavigationMenuRenderer renderer,
+            MessageService messages,
+            KaFurnaceScheduler scheduler,
+            UpgradeTransactionService upgrades,
+            FurnacePermissionService permissions,
+            int initialFurnaceCount
+    ) {
         this.furnaces = furnaces;
         this.furnaceInventories = furnaceInventories;
         this.renderer = renderer;
@@ -74,6 +89,7 @@ public final class FurnaceNavigationController {
         this.upgrades = upgrades;
         this.permissions = permissions;
         this.actionExecutor = new UiActionExecutor(scheduler);
+        updateInitialFurnaceCount(initialFurnaceCount);
     }
 
     /** 创建不执行跨线程关闭的控制器，供纯单元测试使用。 */
@@ -86,11 +102,11 @@ public final class FurnaceNavigationController {
         this(furnaces, furnaceInventories, renderer, messages, null, null);
     }
 
-    /** 确保第一座免费熔炉存在并打开玩家主菜单。 */
+    /** 按配置和玩家权限补足初始熔炉后打开玩家主菜单。 */
     public void openMain(Player player) {
         closingSessions.remove(player.getUniqueId());
         try {
-            furnaces.getOrCreate(player.getUniqueId(), System.currentTimeMillis());
+            ensureInitialFurnaces(player);
         } catch (FurnacePersistenceException exception) {
             player.sendMessage(messages.colored("command.persistence-failed"));
             return;
@@ -108,16 +124,28 @@ public final class FurnaceNavigationController {
         player.openInventory(inventory);
     }
 
-    /** 按稳定序号快捷打开玩家自己的熔炉，并允许免费创建第一座熔炉。 */
+    /** 按配置补足初始熔炉后，以稳定序号快捷打开玩家自己的熔炉。 */
     public DirectOpenResult openOwnedFurnace(Player player, int furnaceIndex) {
-        if (furnaceIndex == 1 && furnaces.list(player.getUniqueId()).isEmpty()) {
-            try {
-                furnaces.getOrCreate(player.getUniqueId(), System.currentTimeMillis());
-            } catch (FurnacePersistenceException exception) {
-                return DirectOpenResult.PERSISTENCE_FAILED;
-            }
+        try {
+            ensureInitialFurnaces(player);
+        } catch (FurnacePersistenceException exception) {
+            return DirectOpenResult.PERSISTENCE_FAILED;
         }
         return openFurnace(player, player.getUniqueId(), furnaceIndex);
+    }
+
+    /** 更新后续菜单打开流程使用的免费初始熔炉数量。 */
+    public void updateInitialFurnaceCount(int count) {
+        if (count < 0 || count > FurnaceService.ABSOLUTE_MAX_FURNACES) {
+            throw new IllegalArgumentException("initial furnace count must be between 0 and 10");
+        }
+        initialFurnaceCount = count;
+    }
+
+    /** 根据初始数量和玩家持有上限免费补足熔炉。 */
+    private void ensureInitialFurnaces(Player player) {
+        int count = Math.min(initialFurnaceCount, permissions.maxFurnaces(player));
+        furnaces.ensureInitialFurnaces(player.getUniqueId(), count, System.currentTimeMillis());
     }
 
     /** 让授权查看者按所有者和稳定序号打开一座现有熔炉。 */

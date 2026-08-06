@@ -23,7 +23,7 @@ import org.katacr.kafurnace.upgrade.UpgradeSettings.UpgradeLevel;
 /** 释放、补齐、严格校验并原子发布 upgrades.yml 配置快照。 */
 public final class UpgradeConfigService implements FurnaceUpgradeEffects {
     private static final String RESOURCE_NAME = "upgrades.yml";
-    private static final int CURRENT_VERSION = 1;
+    private static final int CURRENT_VERSION = 2;
 
     private final JavaPlugin plugin;
     private final MessageService messages;
@@ -117,7 +117,7 @@ public final class UpgradeConfigService implements FurnaceUpgradeEffects {
     /** 把升级 YAML 解析为完整不可变配置，缺失任一发布键都会失败。 */
     static UpgradeSettings parse(YamlConfiguration config) {
         Map<Integer, PaymentPrice> furnacePrices = new LinkedHashMap<>();
-        for (int index = 2; index <= 10; index++) {
+        for (int index = 1; index <= 10; index++) {
             furnacePrices.put(index, readPrice(config, "furnace_purchase.prices." + index));
         }
 

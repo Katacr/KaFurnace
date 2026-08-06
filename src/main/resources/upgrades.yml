@@ -1,9 +1,12 @@
 # 升级配置版本。调整配置结构时由插件开发者递增，请勿手动修改。
-config-version: 1
+config-version: 2
 
-# 购买第 N 座熔炉的价格。第一座熔炉由插件免费创建，因此只配置第 2 到第 10 座。
+# 购买第 N 座熔炉的价格；initial-furnace-count 未免费覆盖的序号按此处收费。
 furnace_purchase:
   prices:
+    1:
+      provider: "vault"
+      price: 500.0
     2:
       provider: "vault"
       price: 1000.0

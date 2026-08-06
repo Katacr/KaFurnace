@@ -66,6 +66,20 @@ public final class FurnaceService implements AutoCloseable {
         return firstOrCreate(ownerId, now).snapshot();
     }
 
+    /** 免费补足玩家首次可领取的普通熔炉数量，不删除或替换任何已有熔炉。 */
+    public synchronized List<FurnaceSnapshot> ensureInitialFurnaces(UUID ownerId, int count, long now) {
+        Objects.requireNonNull(ownerId, "ownerId");
+        if (count < 0 || count > maxFurnaces) {
+            throw new IllegalArgumentException("count must be between 0 and " + maxFurnaces);
+        }
+        while (ownedFurnaces(ownerId).size() < count) {
+            if (purchase(ownerId, now).isEmpty()) {
+                break;
+            }
+        }
+        return list(ownerId);
+    }
+
     /** 返回玩家按稳定序号排序的全部熔炉快照。 */
     public List<FurnaceSnapshot> list(UUID ownerId) {
         return ownedFurnaces(ownerId).stream().map(VirtualFurnace::snapshot).toList();

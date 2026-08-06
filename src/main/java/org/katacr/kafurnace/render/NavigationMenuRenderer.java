@@ -279,7 +279,7 @@ public final class NavigationMenuRenderer {
         int nextIndex = owned >= maximum ? 0 : owned + 1;
         values.put("next_furnace_index", nextIndex == 0 ? "-" : Integer.toString(nextIndex));
         values.put("furnace_purchase_allowed", Boolean.toString(nextIndex != 0 && owned < maximum));
-        if (upgradeConfigs != null && nextIndex >= 2) {
+        if (upgradeConfigs != null && nextIndex >= 1) {
             putPrice(values, "furnace_purchase", upgradeConfigs.current().furnacePrice(nextIndex));
         } else {
             putUnavailablePrice(values, "furnace_purchase");

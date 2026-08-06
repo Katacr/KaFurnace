@@ -6,7 +6,7 @@ The upgrade configuration is stored at:
 plugins/KaFurnace/upgrades.yml
 ```
 
-KaFurnace extracts this file on first startup. The configuration update mechanism only adds missing leaf keys and does not overwrite existing prices or multipliers. `/kf reload` parses and validates the complete new file before applying it. A validation error keeps the new upgrade configuration from becoming active; correct the console error and reload again.
+KaFurnace extracts this file on first startup. The configuration update mechanism only adds missing leaf keys and does not overwrite existing prices or multipliers. Upgrade configuration version 2 automatically adds `furnace_purchase.prices.1` to a 1.0.0 file. `/kf reload` parses and validates the complete new file before applying it. A validation error keeps the new upgrade configuration from becoming active; correct the console error and reload again.
 
 ## Price format
 
@@ -28,7 +28,7 @@ A price must be finite and non-negative. `0` still runs the transaction but does
 
 ## Furnace purchases
 
-`furnace_purchase.prices.2` through `.10` are the prices for furnaces 2 through 10. The first regular furnace is created for free and has no level-1 price.
+`furnace_purchase.prices.1` through `.10` are the prices for furnaces 1 through 10. Indexes covered by `initial-furnace-count` do not enter a purchase transaction. When that setting is `0`, buying the first furnace uses the provider and amount from `prices.1`.
 
 ## Type switches
 

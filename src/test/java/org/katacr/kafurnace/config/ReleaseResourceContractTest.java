@@ -20,6 +20,7 @@ class ReleaseResourceContractTest {
         YamlConfiguration config = load("config.yml");
 
         assertEquals(3, config.getInt("config-version"));
+        assertEquals(1, config.getInt("initial-furnace-count"));
         assertEquals(5L, config.getLong("engine-interval-ticks"));
         assertFalse(config.contains("offline-processing"));
         assertEquals("sqlite", config.getString("database.type"));
@@ -69,7 +70,10 @@ class ReleaseResourceContractTest {
         assertTrue(plugin.getBoolean("permissions.kafurnace.type.furnace.default"));
         assertTrue(plugin.getBoolean("permissions.kafurnace.type.blast_furnace.default"));
         assertTrue(plugin.getBoolean("permissions.kafurnace.type.smoker.default"));
-        assertTrue(load("upgrades.yml").contains("upgrades.smelting_speed.levels.6.price"));
+        YamlConfiguration upgrades = load("upgrades.yml");
+        assertEquals(2, upgrades.getInt("config-version"));
+        assertTrue(upgrades.contains("furnace_purchase.prices.1.price"));
+        assertTrue(upgrades.contains("upgrades.smelting_speed.levels.6.price"));
     }
 
     /** 验证中英文语言文件拥有相同叶子键，避免切换语言后显示原始键名。 */

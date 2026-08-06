@@ -7,7 +7,7 @@ The main command is `/kafurnace`, with alias `/kf`.
 | Command | Description |
 |---|---|
 | `/kf` | Open the personal furnace main menu |
-| `/kf open <1-10>` | Open one of your furnaces by stable index; furnace 1 is created for free when absent |
+| `/kf open <1-10>` | Open one of your furnaces by stable index after granting any configured initial furnaces not yet received |
 | `/kf help` | Show permission-filtered help |
 | `/kf lang` | Show the global message language |
 

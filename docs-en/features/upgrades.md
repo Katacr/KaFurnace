@@ -16,7 +16,7 @@ Every transaction checks the player's furnace-count, upgrade, unlock, and target
 
 | Item | Initial state | Purchase rule |
 |---|---|---|
-| Additional furnaces | Only the first regular furnace is free | Charged by target number and cannot exceed the permission limit |
+| Furnaces | The count configured by `initial-furnace-count` is free | Furnaces beyond the free count are charged by target number and cannot exceed the permission limit |
 | Furnace, blast furnace, or smoker type | `FURNACE` | Charged for a different target type when its permission allows the switch |
 | Five level upgrades | Level `1` | Buy only the next level, up to the property's permission limit and system level 6 |
 | Three permanent abilities | Locked | Each ability can be purchased once per furnace when its permission allows it |

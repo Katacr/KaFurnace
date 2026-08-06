@@ -78,6 +78,24 @@ class UpgradeTransactionServiceTest {
         furnaces.close();
     }
 
+    /** 验证零座起步时购买第一座会读取一级价格、扣款并创建稳定序号 1。 */
+    @Test
+    void chargesConfiguredFirstPriceWhenPurchasingFirstFurnace() {
+        FailingRepository repository = new FailingRepository();
+        FurnaceService furnaces = service(repository);
+        UUID ownerId = UUID.randomUUID();
+        FakeGateway gateway = new FakeGateway(100.0D);
+        UpgradeTransactionService transactions = transactions(furnaces, gateway);
+
+        UpgradeTransactionService.Result result = transactions.purchaseFurnace(player(ownerId), 1L);
+
+        assertEquals(UpgradeTransactionService.Status.SUCCESS, result.status());
+        assertEquals(1, result.snapshot().furnaceIndex());
+        assertEquals(90.0D, gateway.balance);
+        assertEquals(1, gateway.withdrawals);
+        furnaces.close();
+    }
+
     /** 玩家权限上限应在扣款前拒绝购买、升级、解锁和炉型切换。 */
     @Test
     void permissionLimitsRejectTransactionsBeforeCharging() {
@@ -138,7 +156,7 @@ class UpgradeTransactionServiceTest {
     private UpgradeSettings settings() {
         PaymentPrice price = new PaymentPrice(PaymentProvider.VAULT, 10.0D);
         Map<Integer, PaymentPrice> furnaces = new LinkedHashMap<>();
-        for (int index = 2; index <= 10; index++) furnaces.put(index, price);
+        for (int index = 1; index <= 10; index++) furnaces.put(index, price);
         EnumMap<FurnaceType, PaymentPrice> types = new EnumMap<>(FurnaceType.class);
         for (FurnaceType type : FurnaceType.values()) types.put(type, price);
         EnumMap<FurnaceUnlockType, PaymentPrice> unlocks = new EnumMap<>(FurnaceUnlockType.class);

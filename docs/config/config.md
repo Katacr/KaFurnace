@@ -10,6 +10,7 @@ plugins/KaFurnace/config.yml
 
 ```yaml
 language: "zh_CN"
+initial-furnace-count: 1
 engine-interval-ticks: 5
 checkpoint-seconds: 30
 max-settlements-per-advance: 64
@@ -24,6 +25,7 @@ countdown_format:
 | 配置项 | 说明 | 生效方式 |
 |---|---|---|
 | `language` | 消息语言，支持 `zh_CN`、`en_US` | `/kf reload` |
+| `initial-furnace-count` | 玩家首次使用时免费补足的普通熔炉数量，范围 `0..10` | `/kf reload` 后对尚未补足的玩家生效 |
 | `engine-interval-ticks` | 后台推进和打开界面的刷新 Tick 间隔 | `/kf reload` |
 | `checkpoint-seconds` | 完整快照定时保存间隔 | `/kf reload` |
 | `max-settlements-per-advance` | 单次推进最多结算轮数 | 重启 |
@@ -34,6 +36,8 @@ countdown_format:
 | `countdown_format.second` | 秒数及零时长后显示的单位文本 | `/kf reload` |
 
 实际熔炼时间使用绝对时间，不使用 Tick 数量累计。
+
+`initial-furnace-count` 默认为 `1`，保持首次使用免费获得一座熔炉的行为。设置为 `0` 时不会自动创建第一座熔炉，玩家必须在主菜单按 `furnace_purchase.prices.1` 购买。提高此值只会在玩家下次打开主菜单或使用 `/kf open` 时免费补足，降低此值不会删除已有熔炉；实际补足数量不会超过玩家的 `kafurnace.limit.furnaces.<1-10>` 权限上限。
 
 ## 时间格式
 

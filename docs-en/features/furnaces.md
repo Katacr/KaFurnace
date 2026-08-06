@@ -2,7 +2,7 @@
 
 ## Main menu and purchases
 
-Players run `/kf` to open their personal furnace list or `/kf open <1-10>` to open a furnace directly by stable index. The system supports up to 10 furnaces, while each player's effective limit comes from `kafurnace.limit.furnaces.<1-10>`. The first regular furnace is created for free; later furnaces use the target-index prices in `upgrades.yml`.
+Players run `/kf` to open their personal furnace list or `/kf open <1-10>` to open a furnace directly by stable index. The system supports up to 10 furnaces, while each player's effective limit comes from `kafurnace.limit.furnaces.<1-10>`. `initial-furnace-count` controls how many regular furnaces are granted when the player first uses KaFurnace. Furnaces not covered by that free count use their target-index prices in `upgrades.yml`.
 
 Left-click an owned furnace in the main menu to open its detail view, or right-click it to open upgrades directly. The `L` furnace-information button in the detail view also opens upgrades for that furnace.
 

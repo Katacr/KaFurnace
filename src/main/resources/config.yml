@@ -4,6 +4,9 @@ config-version: 3
 # 语言设置：zh_CN（简体中文）或 en_US（English）。
 language: "zh_CN"
 
+# 玩家首次使用时免费获得的普通熔炉数量，范围 0..10；设为 0 时第一座也需要购买。
+initial-furnace-count: 1
+
 # 后台引擎和打开中界面的刷新间隔。实际熔炼时间使用墙上时钟计算，不依赖 Tick 数量。
 engine-interval-ticks: 5
 

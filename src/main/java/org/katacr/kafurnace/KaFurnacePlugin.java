@@ -27,6 +27,7 @@ import org.katacr.kafurnace.inventory.FurnaceListener;
 import org.katacr.kafurnace.inventory.FurnaceNavigationController;
 import org.katacr.kafurnace.i18n.MessageService;
 import org.katacr.kafurnace.papi.PapiIntegration;
+import org.katacr.kafurnace.permission.FurnacePermissionService;
 import org.katacr.kafurnace.recipe.BukkitFurnaceRecipeResolver;
 import org.katacr.kafurnace.render.ChestFurnaceRenderer;
 import org.katacr.kafurnace.render.NavigationMenuRenderer;
@@ -115,6 +116,7 @@ public final class KaFurnacePlugin extends JavaPlugin {
                     upgradeConfigs
             );
             long loadedAt = System.currentTimeMillis();
+            int initialFurnaceCount = configuredInitialFurnaceCount();
             furnaces = new FurnaceService(engine, repository, loadedAt, FurnaceService.ABSOLUTE_MAX_FURNACES);
             upgradeTransactions = new UpgradeTransactionService(
                     furnaces,
@@ -149,7 +151,9 @@ public final class KaFurnacePlugin extends JavaPlugin {
                     ),
                     messages,
                     scheduler,
-                    upgradeTransactions
+                    upgradeTransactions,
+                    new FurnacePermissionService(),
+                    initialFurnaceCount
             );
             inventories.setUpgradeOpener(navigation::openUpgrade);
 
@@ -235,6 +239,7 @@ public final class KaFurnacePlugin extends JavaPlugin {
         try {
             reloadConfig();
             messages.initialize();
+            int reloadedInitialFurnaceCount = configuredInitialFurnaceCount();
             upgradeConfigs.reload();
             String configuredType = configuredDatabaseType();
             if (activeDatabaseType != null && !activeDatabaseType.equals(configuredType)) {
@@ -250,6 +255,7 @@ public final class KaFurnacePlugin extends JavaPlugin {
                     messages, loadedUi.main(), loadedUi.upgrade(), uiTextResolver, fuels,
                     upgradeConfigs, upgradeTransactions, reloadedVariableFormatter
             ));
+            navigation.updateInitialFurnaceCount(reloadedInitialFurnaceCount);
             variableFormatter = reloadedVariableFormatter;
             if (papiIntegration != null) {
                 papiIntegration.updateVariableFormatter(reloadedVariableFormatter);
@@ -309,6 +315,22 @@ public final class KaFurnacePlugin extends JavaPlugin {
             throw new IllegalArgumentException("database.type 只支持 sqlite 或 mysql: " + normalized);
         }
         return normalized;
+    }
+
+    /** 严格读取玩家免费初始熔炉数量，拒绝小数和超出系统边界的值。 */
+    private int configuredInitialFurnaceCount() {
+        Object configured = getConfig().get("initial-furnace-count", 1);
+        if (!(configured instanceof Number number)) {
+            throw new IllegalArgumentException("initial-furnace-count 必须是 0 到 10 的整数");
+        }
+        double value = number.doubleValue();
+        if (!Double.isFinite(value)
+                || value != Math.rint(value)
+                || value < 0.0D
+                || value > FurnaceService.ABSOLUTE_MAX_FURNACES) {
+            throw new IllegalArgumentException("initial-furnace-count 必须是 0 到 10 的整数");
+        }
+        return (int) value;
     }
 
     /** 返回所选数据库对应的 Libby 运行时依赖描述。 */

@@ -32,7 +32,7 @@ The bundled `upgrades.yml` contains both Vault and PlayerPoints prices. Before t
 ## Verify the installation
 
 1. Run `/kf` to open the main menu.
-2. Open the first furnace.
+2. Open the first furnace; if `initial-furnace-count` is `0`, buy it from the main menu first.
 3. Insert a valid input and fuel.
 4. Confirm that fuel and cooking information refresh about every 5 ticks.
 5. Close and reopen the menu and confirm that all virtual items remain.
