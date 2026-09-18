@@ -251,6 +251,12 @@ public final class FurnaceInventoryController {
             }
             sessions.remove(player.getUniqueId(), holder);
             cancelGuard(player.getUniqueId());
+            try {
+                furnaces.persistOwner(holder.ownerId());
+            } catch (RuntimeException exception) {
+                logger.warning("关闭 KaFurnace 界面时提交写回失败 owner=" + holder.ownerId()
+                        + ": " + exception.getMessage());
+            }
         });
     }
 

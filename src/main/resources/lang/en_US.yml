@@ -93,6 +93,8 @@ plugin:
   enabled: "KaFurnace V{version} enabled with {count} cooking recipes indexed"
   dependency-check: "Checking the {type} JDBC runtime dependency..."
   database-restart-required: "The configured database type changed; the active connection is unchanged until a full server restart"
+  cross-server-enabled: "Cross-server sync enabled: player data loads on demand at login and flushes asynchronously on quit."
+  cross-server-restart-required: "cross-server.enabled changed; a full server restart is required"
   scheduler: "Scheduler platform: {platform}"
   inventory-conservation-failed: "Could not reclaim {amount} virtual display items from player {player}; debited the virtual slots to preserve conservation"
   inventory-return-dropped: "Player {player} had no room for {amount} items returned by conservation rollback; dropped them safely at the player"

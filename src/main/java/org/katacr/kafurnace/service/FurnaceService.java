@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
@@ -28,15 +29,25 @@ public final class FurnaceService implements AutoCloseable {
     private final FurnaceEngine engine;
     private final FurnaceRepository repository;
     private final int maxFurnaces;
+    private final boolean crossServer;
+    private final Set<UUID> loadedOwners = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> writableOwners = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> pendingLoads = ConcurrentHashMap.newKeySet();
+    private final java.util.concurrent.ExecutorService loadExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "KaFurnace-owner-loader");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     /** 从仓库加载已有熔炉，并使用十座上限。 */
     public FurnaceService(FurnaceEngine engine, FurnaceRepository repository) {
-        this(engine, repository, System.currentTimeMillis(), ABSOLUTE_MAX_FURNACES);
+        this(engine, repository, System.currentTimeMillis(), ABSOLUTE_MAX_FURNACES, false);
     }
 
     /** 从仓库加载已有熔炉，并把未知停机区间重设为离线暂停。 */
     public FurnaceService(FurnaceEngine engine, FurnaceRepository repository, long loadedAt) {
-        this(engine, repository, loadedAt, ABSOLUTE_MAX_FURNACES);
+        this(engine, repository, loadedAt, ABSOLUTE_MAX_FURNACES, false);
     }
 
     /** 从仓库加载已有熔炉并应用配置后的玩家持有上限。 */
@@ -46,19 +57,154 @@ public final class FurnaceService implements AutoCloseable {
             long loadedAt,
             int maxFurnaces
     ) {
+        this(engine, repository, loadedAt, maxFurnaces, false);
+    }
+
+    /**
+     * 创建服务。crossServer 为 true 时不在启动阶段加载全部玩家，
+     * 改为玩家登录或访问时按 owner 从数据库加载，并在退出时阻塞写回。
+     */
+    public FurnaceService(
+            FurnaceEngine engine,
+            FurnaceRepository repository,
+            long loadedAt,
+            int maxFurnaces,
+            boolean crossServer
+    ) {
         this.engine = Objects.requireNonNull(engine, "engine");
         this.repository = Objects.requireNonNull(repository, "repository");
         if (maxFurnaces < 1 || maxFurnaces > ABSOLUTE_MAX_FURNACES) {
             throw new IllegalArgumentException("maxFurnaces must be between 1 and " + ABSOLUTE_MAX_FURNACES);
         }
         this.maxFurnaces = maxFurnaces;
-        for (FurnaceData data : repository.loadAll()) {
+        this.crossServer = crossServer;
+        if (!crossServer) {
+            for (FurnaceData data : repository.loadAll()) {
+                VirtualFurnace restored = VirtualFurnace.restore(data);
+                if (engine.rebaseAsOffline(restored, loadedAt)) {
+                    repository.save(restored.data());
+                }
+                furnacesById.put(data.furnaceId(), restored);
+                loadedOwners.add(data.ownerId());
+                writableOwners.add(data.ownerId());
+            }
+        }
+    }
+
+    /** 返回当前是否启用跨服按需加载模式。 */
+    public boolean isCrossServer() {
+        return crossServer;
+    }
+
+    /**
+     * 按 owner 从数据库加载或重载其全部熔炉。
+     * writable 为 true 时该玩家数据参与后台推进和写回，false 时仅作为只读缓存。
+     */
+    public synchronized void loadOwner(UUID ownerId, long now, boolean writable) {
+        Objects.requireNonNull(ownerId, "ownerId");
+        if (!crossServer) {
+            return;
+        }
+        loadOwnerInternal(ownerId, now, writable);
+    }
+
+    /** 在持有服务监视器时执行一次加载或重载。 */
+    private void loadOwnerInternal(UUID ownerId, long now, boolean writable) {
+        removeOwnerFromMemory(ownerId);
+        for (FurnaceData data : repository.loadOwner(ownerId)) {
             VirtualFurnace restored = VirtualFurnace.restore(data);
-            if (engine.rebaseAsOffline(restored, loadedAt)) {
+            if (engine.rebaseAsOffline(restored, now)) {
                 repository.save(restored.data());
             }
             furnacesById.put(data.furnaceId(), restored);
         }
+        loadedOwners.add(ownerId);
+        if (writable) {
+            writableOwners.add(ownerId);
+        } else {
+            writableOwners.remove(ownerId);
+        }
+    }
+
+    /**
+     * 阻塞写回该 owner 的全部熔炉，数据库确认成功后从内存释放。
+     * 写入失败时抛出异常并保留内存状态，等待后续检查点重试。
+     */
+    public synchronized void releaseOwner(UUID ownerId, long now) {
+        Objects.requireNonNull(ownerId, "ownerId");
+        if (!crossServer || !loadedOwners.contains(ownerId)) {
+            return;
+        }
+        List<FurnaceData> snapshots = snapshotOwnerForWrite(ownerId, now, false);
+        if (!snapshots.isEmpty()) {
+            repository.saveCriticalAll(snapshots);
+        }
+        removeOwnerFromMemory(ownerId);
+    }
+
+    /** 将该 owner 全部熔炉的当前状态排入普通写入队列，不阻塞调用方。 */
+    public void persistOwner(UUID ownerId) {
+        if (crossServer && !writableOwners.contains(ownerId)) {
+            return;
+        }
+        for (VirtualFurnace furnace : ownedFurnaces(ownerId)) {
+            synchronized (furnace) {
+                repository.save(furnace.data());
+            }
+        }
+    }
+
+    /** 结算并返回该 owner 全部熔炉的不可变快照，供阻塞写入使用。 */
+    private List<FurnaceData> snapshotOwnerForWrite(UUID ownerId, long now, boolean ownerOnline) {
+        List<FurnaceData> snapshots = new ArrayList<>();
+        for (VirtualFurnace furnace : ownedFurnaces(ownerId)) {
+            synchronized (furnace) {
+                engine.advance(furnace, now, ownerOnline);
+                snapshots.add(furnace.data());
+            }
+        }
+        return snapshots;
+    }
+
+    /** 从内存移除指定 owner 的全部熔炉及其持有标记。 */
+    private void removeOwnerFromMemory(UUID ownerId) {
+        furnacesById.values().removeIf(furnace -> furnace.ownerId().equals(ownerId));
+        loadedOwners.remove(ownerId);
+        writableOwners.remove(ownerId);
+    }
+
+    /** 判断该 owner 是否可由本服写回；单服模式下所有已加载玩家都可写。 */
+    private boolean isWritableOwner(UUID ownerId) {
+        return !crossServer || writableOwners.contains(ownerId);
+    }
+
+    /** 写事务前确保跨服模式下的 owner 已作为可写数据加载。 */
+    private synchronized void ensureWritableOwner(UUID ownerId, long now) {
+        if (!crossServer || writableOwners.contains(ownerId)) {
+            return;
+        }
+        loadOwnerInternal(ownerId, now, true);
+    }
+
+    /** 只读访问前异步加载跨服模式下的 owner，避免在请求线程阻塞读库。 */
+    private void ensureReadOnlyOwner(UUID ownerId) {
+        if (!crossServer || loadedOwners.contains(ownerId)) {
+            return;
+        }
+        if (!pendingLoads.add(ownerId)) {
+            return;
+        }
+        loadExecutor.execute(() -> {
+            try {
+                synchronized (this) {
+                    if (!loadedOwners.contains(ownerId)) {
+                        loadOwnerInternal(ownerId, System.currentTimeMillis(), false);
+                    }
+                }
+            } finally {
+                pendingLoads.remove(ownerId);
+            }
+        });
     }
 
     /** 获取玩家第一座熔炉；尚不存在时免费创建第一座普通熔炉。 */
@@ -82,12 +228,14 @@ public final class FurnaceService implements AutoCloseable {
 
     /** 返回玩家按稳定序号排序的全部熔炉快照。 */
     public List<FurnaceSnapshot> list(UUID ownerId) {
+        ensureReadOnlyOwner(ownerId);
         return ownedFurnaces(ownerId).stream().map(VirtualFurnace::snapshot).toList();
     }
 
     /** 创建玩家下一座普通熔炉；达到上限时返回空。 */
     public synchronized Optional<FurnaceSnapshot> purchase(UUID ownerId, long now) {
         Objects.requireNonNull(ownerId, "ownerId");
+        ensureWritableOwner(ownerId, now);
         List<VirtualFurnace> owned = ownedFurnaces(ownerId);
         if (owned.size() >= maxFurnaces) {
             return Optional.empty();
@@ -108,6 +256,8 @@ public final class FurnaceService implements AutoCloseable {
         VirtualFurnace created = VirtualFurnace.create(ownerId, index, FurnaceType.FURNACE, now);
         synchronized (created) {
             furnacesById.put(created.furnaceId(), created);
+            loadedOwners.add(ownerId);
+            writableOwners.add(ownerId);
             try {
                 repository.saveCritical(created.data());
             } catch (RuntimeException exception) {
@@ -145,6 +295,7 @@ public final class FurnaceService implements AutoCloseable {
             FurnaceType newType,
             long now
     ) {
+        ensureWritableOwner(ownerId, now);
         VirtualFurnace furnace = owned(ownerId, furnaceId).orElse(null);
         if (furnace == null) {
             return FurnaceTypeChange.NOT_FOUND;
@@ -184,6 +335,7 @@ public final class FurnaceService implements AutoCloseable {
             FurnaceUpgradeState upgrades,
             long now
     ) {
+        ensureWritableOwner(ownerId, now);
         VirtualFurnace furnace = owned(ownerId, furnaceId).orElse(null);
         if (furnace == null) {
             return UpgradeUpdate.NOT_FOUND;
@@ -216,6 +368,7 @@ public final class FurnaceService implements AutoCloseable {
 
     /** 按所有者真实在线状态结算指定熔炉，供授权的代管界面使用。 */
     public FurnaceSnapshot settle(UUID ownerId, UUID furnaceId, long now, boolean ownerOnline) {
+        ensureWritableOwner(ownerId, now);
         VirtualFurnace furnace = requireOwned(ownerId, furnaceId);
         synchronized (furnace) {
             if (engine.advance(furnace, now, ownerOnline)) {
@@ -256,6 +409,7 @@ public final class FurnaceService implements AutoCloseable {
             long now,
             boolean ownerOnline
     ) {
+        ensureWritableOwner(ownerId, now);
         VirtualFurnace furnace = requireOwned(ownerId, furnaceId);
         synchronized (furnace) {
             if (slotIndex < 0 || slotIndex >= furnace.upgrades().inputSlotLevel()) {
@@ -301,6 +455,7 @@ public final class FurnaceService implements AutoCloseable {
             long now,
             boolean ownerOnline
     ) {
+        ensureWritableOwner(ownerId, now);
         VirtualFurnace furnace = requireOwned(ownerId, furnaceId);
         synchronized (furnace) {
             if (slotIndex < 0 || slotIndex >= furnace.upgrades().fuelSlotLevel()) {
@@ -350,6 +505,7 @@ public final class FurnaceService implements AutoCloseable {
             long now,
             boolean ownerOnline
     ) {
+        ensureWritableOwner(ownerId, now);
         VirtualFurnace furnace = requireOwned(ownerId, furnaceId);
         synchronized (furnace) {
             if (slotIndex < 0 || slotIndex >= furnace.upgrades().outputSlotLevel()) {
@@ -381,6 +537,7 @@ public final class FurnaceService implements AutoCloseable {
             int amount,
             long now
     ) {
+        ensureWritableOwner(ownerId, now);
         VirtualFurnace furnace = requireOwned(ownerId, furnaceId);
         synchronized (furnace) {
             FurnaceData before = furnace.data();
@@ -394,16 +551,19 @@ public final class FurnaceService implements AutoCloseable {
 
     /** 返回玩家第一座现有熔炉快照。 */
     public Optional<FurnaceSnapshot> snapshot(UUID ownerId) {
+        ensureReadOnlyOwner(ownerId);
         return ownedFurnaces(ownerId).stream().findFirst().map(VirtualFurnace::snapshot);
     }
 
     /** 按所有者和熔炉 ID 返回现有快照。 */
     public Optional<FurnaceSnapshot> snapshot(UUID ownerId, UUID furnaceId) {
+        ensureReadOnlyOwner(ownerId);
         return owned(ownerId, furnaceId).map(VirtualFurnace::snapshot);
     }
 
     /** 按所有者和一基稳定序号返回熔炉快照。 */
     public Optional<FurnaceSnapshot> snapshotByIndex(UUID ownerId, int furnaceIndex) {
+        ensureWritableOwner(ownerId, System.currentTimeMillis());
         return ownedFurnaces(ownerId).stream()
                 .filter(furnace -> furnace.furnaceIndex() == furnaceIndex)
                 .findFirst()
@@ -412,6 +572,7 @@ public final class FurnaceService implements AutoCloseable {
 
     /** 原子认领一次尚未通知的完成批次，成功时立即持久化防止重复通知。 */
     public Optional<FurnaceSnapshot> claimCompletionNotification(UUID ownerId, UUID furnaceId, long now) {
+        ensureWritableOwner(ownerId, now);
         VirtualFurnace furnace = owned(ownerId, furnaceId).orElse(null);
         if (furnace == null) {
             return Optional.empty();
@@ -443,6 +604,9 @@ public final class FurnaceService implements AutoCloseable {
     public List<FurnaceSnapshot> advanceAll(long now, Predicate<UUID> ownerOnline) {
         List<FurnaceSnapshot> changed = new ArrayList<>();
         for (VirtualFurnace furnace : furnacesById.values()) {
+            if (!isWritableOwner(furnace.ownerId())) {
+                continue;
+            }
             boolean online = ownerOnline.test(furnace.ownerId());
             if (!online && furnace.isPausedOffline()) {
                 continue;
@@ -490,6 +654,9 @@ public final class FurnaceService implements AutoCloseable {
     /** 插件关闭前结算在线玩家，并把全部熔炉持久化为离线暂停。 */
     public void pauseAll(long now, Predicate<UUID> ownerOnline) {
         for (VirtualFurnace furnace : furnacesById.values()) {
+            if (!isWritableOwner(furnace.ownerId())) {
+                continue;
+            }
             synchronized (furnace) {
                 if (ownerOnline.test(furnace.ownerId())) {
                     engine.advance(furnace, now, true);
@@ -503,6 +670,9 @@ public final class FurnaceService implements AutoCloseable {
     /** 将所有内存状态排入持久化队列。 */
     public void checkpoint() {
         for (VirtualFurnace furnace : furnacesById.values()) {
+            if (!isWritableOwner(furnace.ownerId())) {
+                continue;
+            }
             synchronized (furnace) {
                 repository.save(furnace.data());
             }
@@ -517,7 +687,11 @@ public final class FurnaceService implements AutoCloseable {
     /** 同步保存全部数据并关闭仓库。 */
     @Override
     public void close() {
-        Collection<FurnaceData> data = furnacesById.values().stream().map(VirtualFurnace::data).toList();
+        Collection<FurnaceData> data = furnacesById.values().stream()
+                .filter(furnace -> isWritableOwner(furnace.ownerId()))
+                .map(VirtualFurnace::data)
+                .toList();
+        loadExecutor.shutdownNow();
         try {
             repository.flush(data);
         } finally {

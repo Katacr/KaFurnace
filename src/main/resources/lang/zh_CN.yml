@@ -93,6 +93,8 @@ plugin:
   enabled: "KaFurnace V{version} 已启用，已索引 {count} 个烹饪配方"
   dependency-check: "正在检查 {type} JDBC 运行时依赖……"
   database-restart-required: "数据库类型已在配置中改变；当前连接保持不变，完整重启服务器后生效"
+  cross-server-enabled: "已启用跨服同步：登录时按需加载玩家数据，退出时异步写回。"
+  cross-server-restart-required: "cross-server.enabled 已在配置中改变；完整重启服务器后生效"
   scheduler: "调度平台: {platform}"
   inventory-conservation-failed: "无法完整收回玩家 {player} 的 {amount} 个虚拟显示物品，已执行虚拟槽位守恒扣除"
   inventory-return-dropped: "玩家 {player} 背包无法接收守恒回滚的 {amount} 个物品，已安全掉落在玩家位置"

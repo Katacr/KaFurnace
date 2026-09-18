@@ -107,6 +107,44 @@ class FurnaceServiceTest {
         service.close();
     }
 
+    /** 验证跨服模式启动不预加载，登录时按需加载，退出时阻塞写回并释放。 */
+    @Test
+    void crossServerLoadsOnDemandAndReleasesAfterWrite() {
+        UUID ownerId = UUID.randomUUID();
+        FurnaceData stored = idleFurnace(ownerId, UUID.randomUUID());
+        InMemoryRepository repository = new InMemoryRepository(List.of(stored));
+        FurnaceService service = new FurnaceService(
+                createEngine(), repository, 0L, FurnaceService.ABSOLUTE_MAX_FURNACES, true
+        );
+
+        assertTrue(service.isCrossServer());
+        assertEquals(0, repository.loadAllCalls);
+        service.loadOwner(ownerId, 0L, true);
+        assertEquals(1, service.list(ownerId).size());
+
+        int beforeRelease = repository.saved.size();
+        service.releaseOwner(ownerId, 0L);
+        assertTrue(repository.saved.size() > beforeRelease);
+
+        int afterRelease = repository.saved.size();
+        service.releaseOwner(ownerId, 0L);
+        assertEquals(afterRelease, repository.saved.size());
+        service.close();
+    }
+
+    /** 创建一个空闲状态的最小持久化数据副本。 */
+    private FurnaceData idleFurnace(UUID ownerId, UUID furnaceId) {
+        return new FurnaceData(
+                furnaceId, ownerId, FurnaceState.IDLE,
+                null, null, null, null, null,
+                0L, 0L, 0L, 0L, 0L,
+                0L, 0L, 1L, 0L, 0.0D, 0.0D,
+                FurnaceType.FURNACE, 1, FurnaceUpgradeState.initial(),
+                List.of(), List.of(), List.of(), List.of(),
+                0, 0L, 0L
+        );
+    }
+
     /** 验证后台点燃燃料时立即保存，但原料在完成前保持可见且不扣除。 */
     @Test
     void backgroundStartPersistsFuelWithoutDeductingInput() {
@@ -546,15 +584,17 @@ class FurnaceServiceTest {
     private static final class InMemoryRepository implements FurnaceRepository {
         private final List<FurnaceData> loaded;
         private final List<FurnaceData> saved = new ArrayList<>();
+        private int loadAllCalls;
 
         /** 创建预装指定数据库记录的内存仓库。 */
         private InMemoryRepository(List<FurnaceData> loaded) {
             this.loaded = List.copyOf(loaded);
         }
 
-        /** 返回预装记录。 */
+        /** 返回预装记录，并记录完整加载调用次数。 */
         @Override
         public List<FurnaceData> loadAll() {
+            loadAllCalls++;
             return loaded;
         }
 

@@ -24,7 +24,7 @@ Fill in `database.mysql`, set `database.type` to `mysql`, and restart the server
 
 Use the default `sslMode=VERIFY_IDENTITY` with a trusted certificate for a remote production database. Change it to `sslMode=DISABLED` only for an isolated temporary database on the same host. The default connection and socket timeouts are short, but a critical player action can still wait several seconds during an outage, so test the target network latency.
 
-MySQL provides remote storage but not multi-server shared state. Do not run multiple KaFurnace instances against the same database because their in-memory state can overwrite each other.
+MySQL provides remote storage. When several backends share one database you must enable `cross-server.enabled`, so each backend only manages its online players and loads/flushes their data on join and quit. Without it, do not run multiple KaFurnace instances against the same database because their in-memory state can overwrite each other. See [cross-server sync](../config/config.md).
 
 ## Write and failure semantics
 
@@ -32,7 +32,9 @@ Player deposits, withdrawals, purchases, type switches, level upgrades, permanen
 
 A priced transaction waits for that critical write after withdrawal. If the database rejects it, KaFurnace restores domain state and attempts a refund through the original provider. If that provider also fails, administrators must reconcile the console `SEVERE` audit entry manually.
 
-Ordinary background snapshots are coalesced by furnace ID, and a late old revision cannot overwrite a newer confirmed revision. Completed cycles and consumed fuel are queued immediately, but a forced process termination can still happen before a background write finishes. `checkpoint-seconds` is not an event log or a zero-data-loss guarantee.
+Ordinary background snapshots are coalesced by furnace ID, and a late old revision cannot overwrite a newer confirmed revision. Completed cycles and consumed fuel are queued immediately.
+
+To narrow the crash rollback window, closing a furnace view and player quit both submit that player's latest snapshots; single-server mode submits asynchronously, while cross-server mode writes back and releases on an asynchronous thread. Only plugin unload / server shutdown blocks until the write finishes. Writes for all furnaces of one player are merged into a single database transaction. Even so, `checkpoint-seconds` is not an event log or a zero-data-loss guarantee; a forced process termination can still lose background progress that was not yet committed.
 
 Libby downloads SQLite JDBC or MySQL Connector/J on first use and verifies a SHA-256 value pinned in the plugin. KaFurnace rejects a modified cache entry or mismatched download.
 

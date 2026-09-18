@@ -10,6 +10,7 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.katacr.kafurnace.furnace.FurnaceData;
@@ -113,6 +114,30 @@ public final class SqliteFurnaceRepository implements FurnaceRepository {
         }
     }
 
+    /** 同步读取指定玩家的全部熔炉，用于跨服按需加载。 */
+    @Override
+    public List<FurnaceData> loadOwner(UUID ownerId) {
+        synchronized (databaseLock) {
+            List<FurnaceData> loaded = new ArrayList<>();
+            String sql = "SELECT * FROM virtual_furnaces WHERE owner_id = ? ORDER BY furnace_index";
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setString(1, ownerId.toString());
+                try (ResultSet rows = statement.executeQuery()) {
+                    while (rows.next()) {
+                        try {
+                            loaded.add(read(rows));
+                        } catch (Exception exception) {
+                            logger.log(Level.SEVERE, "跳过损坏的虚拟熔炉记录 owner=" + ownerId, exception);
+                        }
+                    }
+                }
+            } catch (SQLException exception) {
+                throw new IllegalStateException("无法读取 KaFurnace SQLite", exception);
+            }
+            return loaded;
+        }
+    }
+
     /** 将数据副本提交到单线程写入队列。 */
     @Override
     public void save(FurnaceData data) {
@@ -125,10 +150,16 @@ public final class SqliteFurnaceRepository implements FurnaceRepository {
         writer.saveCritical(data);
     }
 
-    /** 使用最终完整快照覆盖普通合并请求并等待 SQLite 写入完成。 */
+    /** 在单个事务中使用最终完整快照覆盖普通合并请求并等待 SQLite 写入完成。 */
     @Override
     public void flush(Collection<FurnaceData> data) {
-        writer.flush(data);
+        writer.flush(data, this::saveAllNow);
+    }
+
+    /** 在单个事务中阻塞写回多个关键快照。 */
+    @Override
+    public void saveCriticalAll(Collection<FurnaceData> data) {
+        writer.saveCriticalAll(data, this::saveAllNow);
     }
 
     /** 刷新后关闭写线程与数据库连接。 */
@@ -145,7 +176,7 @@ public final class SqliteFurnaceRepository implements FurnaceRepository {
         synchronized (databaseLock) {
             try (Statement statement = connection.createStatement()) {
                 statement.execute("PRAGMA journal_mode=WAL");
-                statement.execute("PRAGMA synchronous=NORMAL");
+                statement.execute("PRAGMA synchronous=FULL");
                 createCurrentTable(statement, "virtual_furnaces");
                 statement.execute("""
                         CREATE UNIQUE INDEX IF NOT EXISTS idx_virtual_furnaces_owner_position
@@ -210,6 +241,27 @@ public final class SqliteFurnaceRepository implements FurnaceRepository {
             try (PreparedStatement statement = connection.prepareStatement(UPSERT)) {
                 JdbcFurnaceDataMapper.bind(statement, data);
                 statement.executeUpdate();
+            }
+        }
+    }
+
+    /** 在单写线程的单个事务中批量 UPSERT 多个快照。 */
+    private void saveAllNow(List<FurnaceData> data) throws Exception {
+        synchronized (databaseLock) {
+            boolean previousAutoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try (PreparedStatement statement = connection.prepareStatement(UPSERT)) {
+                for (FurnaceData snapshot : data) {
+                    JdbcFurnaceDataMapper.bind(statement, snapshot);
+                    statement.addBatch();
+                }
+                statement.executeBatch();
+                connection.commit();
+            } catch (Exception exception) {
+                connection.rollback();
+                throw exception;
+            } finally {
+                connection.setAutoCommit(previousAutoCommit);
             }
         }
     }

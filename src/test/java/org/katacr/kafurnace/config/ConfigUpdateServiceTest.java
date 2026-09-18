@@ -37,7 +37,7 @@ class ConfigUpdateServiceTest {
         Map<String, Object> userValues = ConfigUpdateService.extractUserValues(oldConfig);
         ConfigUpdateService.applySupportedUserValues(newConfig, userValues);
 
-        assertEquals(3, newConfig.getInt("config-version"));
+        assertEquals(4, newConfig.getInt("config-version"));
         assertEquals("en_US", newConfig.getString("language"));
         assertEquals(10, newConfig.getInt("engine-interval-ticks"));
         assertEquals(30, newConfig.getInt("checkpoint-seconds"));
@@ -67,7 +67,7 @@ class ConfigUpdateServiceTest {
                 ConfigUpdateService.extractUserValues(oldConfig)
         );
 
-        assertEquals(3, newConfig.getInt("config-version"));
+        assertEquals(4, newConfig.getInt("config-version"));
         assertTrue(newConfig.isConfigurationSection("countdown_format"));
         assertEquals("天", newConfig.getString("countdown_format.day"));
         assertEquals("时", newConfig.getString("countdown_format.hour"));

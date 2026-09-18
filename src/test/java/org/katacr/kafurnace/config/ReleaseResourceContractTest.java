@@ -19,7 +19,8 @@ class ReleaseResourceContractTest {
     void bundledConfigUsesCurrentVersionAndRefreshInterval() {
         YamlConfiguration config = load("config.yml");
 
-        assertEquals(3, config.getInt("config-version"));
+        assertEquals(4, config.getInt("config-version"));
+        assertFalse(config.getBoolean("cross-server.enabled"));
         assertEquals(1, config.getInt("initial-furnace-count"));
         assertEquals(5L, config.getLong("engine-interval-ticks"));
         assertFalse(config.contains("offline-processing"));

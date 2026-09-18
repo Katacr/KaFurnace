@@ -53,6 +53,16 @@ public final class KaFurnaceScheduler {
         return new TaskHandle(bukkitTask::cancel);
     }
 
+    /** 在异步线程运行一次不触碰 Bukkit 世界/库存的操作，例如数据库写回。 */
+    public void runAsync(Runnable task) {
+        Objects.requireNonNull(task, "task");
+        if (folia != null) {
+            folia.runAsync(plugin, task);
+            return;
+        }
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, task);
+    }
+
     /** 在指定玩家的实体线程运行一次操作，玩家已离线时执行 retired 回调。 */
     public TaskHandle runPlayer(Player player, Runnable task, Runnable retired) {
         Objects.requireNonNull(player, "player");

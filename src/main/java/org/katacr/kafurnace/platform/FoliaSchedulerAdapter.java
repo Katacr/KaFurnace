@@ -14,6 +14,9 @@ public interface FoliaSchedulerAdapter {
     /** 在 Folia 全局区域线程运行一次任务。 */
     TaskHandle runGlobal(Plugin plugin, Runnable task);
 
+    /** 在 Folia 异步线程运行一次任务。 */
+    void runAsync(Plugin plugin, Runnable task);
+
     /** 在指定玩家的实体线程运行一次任务。 */
     TaskHandle runPlayer(Plugin plugin, Player player, Runnable task, Runnable retired);
 

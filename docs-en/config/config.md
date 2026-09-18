@@ -14,6 +14,8 @@ initial-furnace-count: 1
 engine-interval-ticks: 5
 checkpoint-seconds: 30
 max-settlements-per-advance: 64
+cross-server:
+  enabled: false
 time_format: "yyyy-MM-dd HH:mm:ss"
 countdown_format:
   day: d
@@ -29,6 +31,7 @@ countdown_format:
 | `engine-interval-ticks` | Background advancement and open-menu refresh interval | `/kf reload` |
 | `checkpoint-seconds` | Full snapshot checkpoint interval | `/kf reload` |
 | `max-settlements-per-advance` | Maximum cycles completed by one advance | Restart |
+| `cross-server.enabled` | Enable cross-server sync for backends sharing one database | Restart |
 | `time_format` | Display format for estimated completion timestamps | `/kf reload` |
 | `countdown_format.day` | Literal unit appended to a day value | `/kf reload` |
 | `countdown_format.hour` | Literal unit appended to an hour value | `/kf reload` |
@@ -57,7 +60,23 @@ database:
     file_name: "furnaces.db"
 ```
 
-The database file must remain inside the `plugins/KaFurnace` data folder.
+The database file must remain inside the `plugins/KaFurnace` data folder. SQLite runs with `journal_mode=WAL` and `synchronous=FULL`: every acknowledged transaction is synced to disk, reducing data loss on host power loss at the cost of slower writes. Use MySQL when you need higher write throughput.
+
+## Cross-server sync
+
+```yaml
+cross-server:
+  enabled: false
+```
+
+When several backend servers form a network through a proxy and share one database, set `cross-server.enabled: true` on every backend and fully restart. When enabled:
+
+- startup no longer loads every player; a player's furnaces load by UUID on join/transfer-in;
+- on quit/transfer-out the data is written back on an asynchronous thread and released, without blocking the server main thread, and is handed over to the target backend through the shared database;
+- background advancement and checkpoints only touch players currently owned by this backend; admin viewing/managing of offline players loads on demand;
+- closing a furnace view and player quit submit that player's snapshots promptly, while plugin unload / shutdown blocks until the write completes.
+
+A player is only ever on one backend at a time, so no distributed lock is needed. With the switch disabled, the single-server behavior is kept: load everything at startup and only pause on quit. Changing this switch requires a full restart.
 
 ## MySQL
 

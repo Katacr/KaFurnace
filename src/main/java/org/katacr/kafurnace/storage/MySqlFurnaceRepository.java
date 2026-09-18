@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.katacr.kafurnace.furnace.FurnaceData;
@@ -141,6 +142,30 @@ public final class MySqlFurnaceRepository implements FurnaceRepository {
         }
     }
 
+    /** 同步读取指定玩家的全部熔炉，用于跨服按需加载。 */
+    @Override
+    public List<FurnaceData> loadOwner(UUID ownerId) {
+        synchronized (databaseLock) {
+            List<FurnaceData> loaded = new ArrayList<>();
+            String sql = "SELECT * FROM virtual_furnaces WHERE owner_id = ? ORDER BY furnace_index";
+            try (PreparedStatement statement = usableConnection().prepareStatement(sql)) {
+                statement.setString(1, ownerId.toString());
+                try (ResultSet rows = statement.executeQuery()) {
+                    while (rows.next()) {
+                        try {
+                            loaded.add(JdbcFurnaceDataMapper.read(rows));
+                        } catch (Exception exception) {
+                            logger.log(Level.SEVERE, "跳过损坏的 MySQL 虚拟熔炉记录 owner=" + ownerId, exception);
+                        }
+                    }
+                }
+            } catch (SQLException exception) {
+                throw new IllegalStateException("无法读取 KaFurnace MySQL", exception);
+            }
+            return loaded;
+        }
+    }
+
     /** 将不可变数据副本提交到 MySQL 单写队列。 */
     @Override
     public void save(FurnaceData data) {
@@ -153,10 +178,16 @@ public final class MySqlFurnaceRepository implements FurnaceRepository {
         writer.saveCritical(data);
     }
 
-    /** 使用最终完整快照覆盖普通合并请求并等待 MySQL 写入完成。 */
+    /** 在单个事务中使用最终完整快照覆盖普通合并请求并等待 MySQL 写入完成。 */
     @Override
     public void flush(Collection<FurnaceData> data) {
-        writer.flush(data);
+        writer.flush(data, this::saveAllNow);
+    }
+
+    /** 在单个事务中阻塞写回多个关键快照。 */
+    @Override
+    public void saveCriticalAll(Collection<FurnaceData> data) {
+        writer.saveCriticalAll(data, this::saveAllNow);
     }
 
     /** 等待写线程停止并关闭 MySQL 连接。 */
@@ -234,6 +265,42 @@ public final class MySqlFurnaceRepository implements FurnaceRepository {
             if (allowRetry && isConnectionFailure(exception)) {
                 closeConnection();
                 executeSave(data, false);
+                return;
+            }
+            throw exception;
+        }
+    }
+
+    /** 在单写线程的单个事务中批量 UPSERT 多个快照。 */
+    private void saveAllNow(List<FurnaceData> data) throws Exception {
+        synchronized (databaseLock) {
+            executeSaveAll(data, true);
+        }
+    }
+
+    /** 执行一次批量写入，并只对 JDBC 连接类错误进行一次重试。 */
+    private void executeSaveAll(List<FurnaceData> data, boolean allowRetry) throws Exception {
+        Connection current = usableConnection();
+        boolean previousAutoCommit = current.getAutoCommit();
+        try {
+            current.setAutoCommit(false);
+            try (PreparedStatement statement = current.prepareStatement(UPSERT)) {
+                for (FurnaceData snapshot : data) {
+                    JdbcFurnaceDataMapper.bind(statement, snapshot);
+                    statement.addBatch();
+                }
+                statement.executeBatch();
+                current.commit();
+            } catch (Exception exception) {
+                current.rollback();
+                throw exception;
+            } finally {
+                current.setAutoCommit(previousAutoCommit);
+            }
+        } catch (SQLException exception) {
+            if (allowRetry && isConnectionFailure(exception)) {
+                closeConnection();
+                executeSaveAll(data, false);
                 return;
             }
             throw exception;

@@ -1,5 +1,6 @@
 package org.katacr.kafurnace.storage;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -96,16 +97,58 @@ final class SnapshotWriteQueue {
 
     /** 丢弃已被最终快照覆盖的普通请求，并串行写入关闭快照。 */
     void flush(Collection<FurnaceData> data) {
+        flush(data, snapshots -> {
+            for (FurnaceData snapshot : snapshots) {
+                writer.write(snapshot);
+            }
+        });
+    }
+
+    /** 丢弃已被最终快照覆盖的普通请求，并在单个批量写入中提交关闭快照。 */
+    void flush(Collection<FurnaceData> data, CheckedBatchWriter batchWriter) {
         ensureAccepting();
         List<FurnaceData> snapshots = List.copyOf(data);
         runAndWait(() -> {
             pending.clear();
+            if (!snapshots.isEmpty()) {
+                batchWriter.writeAll(snapshots);
+            }
             for (FurnaceData snapshot : snapshots) {
-                writer.write(snapshot);
                 markConfirmed(snapshot);
             }
         }, "无法刷新 KaFurnace " + backendName + " 最终快照");
         markRecovered();
+    }
+
+    /** 在单个批量写入中确认多个关键快照，供玩家退出等批量边界使用。 */
+    void saveCriticalAll(Collection<FurnaceData> data, CheckedBatchWriter batchWriter) {
+        ensureAccepting();
+        List<FurnaceData> snapshots = List.copyOf(data);
+        Throwable unavailable = asynchronousFailure.get();
+        if (unavailable != null && System.currentTimeMillis() < retryNotBeforeMillis.get()) {
+            throw new FurnacePersistenceException(backendName + " 数据库暂时不可用", unavailable);
+        }
+        runAndWait(() -> {
+            List<FurnaceData> toWrite = new ArrayList<>(snapshots.size());
+            for (FurnaceData snapshot : snapshots) {
+                pending.compute(snapshot.furnaceId(), (ignored, queued) ->
+                        queued == null || queued.revision() <= snapshot.revision() ? null : queued
+                );
+                if (!isAlreadyConfirmed(snapshot)) {
+                    toWrite.add(snapshot);
+                }
+            }
+            if (!toWrite.isEmpty()) {
+                batchWriter.writeAll(toWrite);
+                for (FurnaceData snapshot : toWrite) {
+                    markConfirmed(snapshot);
+                }
+            }
+        }, "无法确认 KaFurnace " + backendName + " 批量关键快照");
+        markRecovered();
+        if (!pending.isEmpty()) {
+            scheduleDrain();
+        }
     }
 
     /** 停止接收任务并等待已经提交的数据库工作结束。 */
@@ -267,6 +310,12 @@ final class SnapshotWriteQueue {
     @FunctionalInterface
     interface CheckedWriter {
         void write(FurnaceData data) throws Exception;
+    }
+
+    /** 定义一次在单个事务中写入多个快照的批量写入。 */
+    @FunctionalInterface
+    interface CheckedBatchWriter {
+        void writeAll(List<FurnaceData> data) throws Exception;
     }
 
     /** 定义一次可以抛出受检异常的串行写入任务。 */

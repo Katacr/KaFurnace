@@ -62,6 +62,7 @@ public final class KaFurnacePlugin extends JavaPlugin {
     private TaskHandle engineTask;
     private TaskHandle checkpointTask;
     private String activeDatabaseType;
+    private boolean activeCrossServer;
     private PapiIntegration papiIntegration;
     private UiTextResolver uiTextResolver;
     private UiVariableFormatter variableFormatter;
@@ -117,7 +118,13 @@ public final class KaFurnacePlugin extends JavaPlugin {
             );
             long loadedAt = System.currentTimeMillis();
             int initialFurnaceCount = configuredInitialFurnaceCount();
-            furnaces = new FurnaceService(engine, repository, loadedAt, FurnaceService.ABSOLUTE_MAX_FURNACES);
+            activeCrossServer = configuredCrossServerEnabled();
+            furnaces = new FurnaceService(
+                    engine, repository, loadedAt, FurnaceService.ABSOLUTE_MAX_FURNACES, activeCrossServer
+            );
+            if (activeCrossServer) {
+                getLogger().info(messages.get("plugin.cross-server-enabled"));
+            }
             upgradeTransactions = new UpgradeTransactionService(
                     furnaces,
                     upgradeConfigs,
@@ -125,6 +132,12 @@ public final class KaFurnacePlugin extends JavaPlugin {
                     getLogger()
             );
             furnaces.advanceAll(loadedAt, onlineOwners::contains);
+            if (activeCrossServer) {
+                for (UUID ownerId : Set.copyOf(onlineOwners)) {
+                    furnaces.loadOwner(ownerId, loadedAt, true);
+                    furnaces.resume(ownerId, loadedAt);
+                }
+            }
             variableFormatter = UiVariableFormatter.from(messages, getConfig());
             uiTextResolver = initializePlaceholderApi(fuels);
             uiConfigs = new FurnaceUiConfigService(this, messages);
@@ -158,7 +171,7 @@ public final class KaFurnacePlugin extends JavaPlugin {
             inventories.setUpgradeOpener(navigation::openUpgrade);
 
             Bukkit.getPluginManager().registerEvents(
-                    new FurnaceListener(inventories, navigation, furnaces, onlineOwners),
+                    new FurnaceListener(inventories, navigation, furnaces, onlineOwners, scheduler),
                     this
             );
             PluginCommand command = Objects.requireNonNull(
@@ -245,6 +258,9 @@ public final class KaFurnacePlugin extends JavaPlugin {
             if (activeDatabaseType != null && !activeDatabaseType.equals(configuredType)) {
                 getLogger().warning(messages.get("plugin.database-restart-required"));
             }
+            if (activeCrossServer != configuredCrossServerEnabled()) {
+                getLogger().warning(messages.get("plugin.cross-server-restart-required"));
+            }
             UiVariableFormatter reloadedVariableFormatter = UiVariableFormatter.from(messages, getConfig());
             LoadedUi loadedUi = uiConfigs.loadBundle();
             inventories.reloadRenderer(new ChestFurnaceRenderer(
@@ -315,6 +331,11 @@ public final class KaFurnacePlugin extends JavaPlugin {
             throw new IllegalArgumentException("database.type 只支持 sqlite 或 mysql: " + normalized);
         }
         return normalized;
+    }
+
+    /** 读取跨服同步开关；仅在插件启动时决定加载模式。 */
+    private boolean configuredCrossServerEnabled() {
+        return getConfig().getBoolean("cross-server.enabled", false);
     }
 
     /** 严格读取玩家免费初始熔炉数量，拒绝小数和超出系统边界的值。 */
@@ -476,6 +497,7 @@ public final class KaFurnacePlugin extends JavaPlugin {
         fuels = null;
         scheduler = null;
         activeDatabaseType = null;
+        activeCrossServer = false;
         papiIntegration = null;
         uiTextResolver = null;
     }

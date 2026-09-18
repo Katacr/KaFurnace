@@ -14,6 +14,8 @@ initial-furnace-count: 1
 engine-interval-ticks: 5
 checkpoint-seconds: 30
 max-settlements-per-advance: 64
+cross-server:
+  enabled: false
 time_format: "yyyy年MM月dd日 HH:mm:ss"
 countdown_format:
   day: 天
@@ -29,6 +31,7 @@ countdown_format:
 | `engine-interval-ticks` | 后台推进和打开界面的刷新 Tick 间隔 | `/kf reload` |
 | `checkpoint-seconds` | 完整快照定时保存间隔 | `/kf reload` |
 | `max-settlements-per-advance` | 单次推进最多结算轮数 | 重启 |
+| `cross-server.enabled` | 是否启用多子服共享数据库的跨服同步 | 重启 |
 | `time_format` | 理论完成时刻的显示格式 | `/kf reload` |
 | `countdown_format.day` | 天数后显示的单位文本 | `/kf reload` |
 | `countdown_format.hour` | 小时数后显示的单位文本 | `/kf reload` |
@@ -57,7 +60,23 @@ database:
     file_name: "furnaces.db"
 ```
 
-数据库文件必须位于 `plugins/KaFurnace` 数据目录内。
+数据库文件必须位于 `plugins/KaFurnace` 数据目录内。SQLite 使用 `journal_mode=WAL` 和 `synchronous=FULL`：每个已确认事务都会同步落盘，降低主机断电时的数据丢失风险，代价是写入变慢。对写入延迟敏感的场景请改用 MySQL。
+
+## 跨服同步
+
+```yaml
+cross-server:
+  enabled: false
+```
+
+多个子服通过代理组成群组并共享同一数据库时，把每个子服的 `cross-server.enabled` 设为 `true` 并完整重启。启用后：
+
+- 启动不再加载全部玩家，玩家登录/转入时按 UUID 从数据库加载其熔炉；
+- 玩家退出/转出时在异步线程写回并释放内存，不阻塞服务器主线程，数据经同一数据库交接给目标子服；
+- 后台推进与检查点只处理本服当前持有的玩家，管理员查看/代管离线玩家时按需加载；
+- 关闭熔炉界面、玩家退出会及时提交该玩家快照，插件卸载/关服时阻塞写回。
+
+玩家同一时刻只处于一个子服，因此无需分布式锁。未启用时保持单服行为：启动加载全部、退出仅暂停。修改该开关必须完整重启服务器。
 
 ## MySQL
 

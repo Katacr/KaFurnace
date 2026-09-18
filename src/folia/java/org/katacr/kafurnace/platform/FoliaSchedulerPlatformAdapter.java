@@ -41,6 +41,12 @@ public final class FoliaSchedulerPlatformAdapter implements FoliaSchedulerAdapte
         return handle(scheduled);
     }
 
+    /** 在 Folia 异步线程运行一次不触碰实体/世界的任务。 */
+    @Override
+    public void runAsync(Plugin plugin, Runnable task) {
+        Bukkit.getAsyncScheduler().runNow(plugin, ignored -> task.run());
+    }
+
     /** 在玩家实体线程运行一次任务。 */
     @Override
     public TaskHandle runPlayer(Plugin plugin, Player player, Runnable task, Runnable retired) {
